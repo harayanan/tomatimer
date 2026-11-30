@@ -39,56 +39,55 @@ struct VisualEffect: NSViewRepresentable {
     }
 }
 
+/// Capsule button. Prominent: flat tint fill. Secondary: neutral fill.
+/// `minWidth` keeps the width steady when the title changes (Pause / Resume / Start focus).
 struct PillButtonStyle: ButtonStyle {
     var tint: Color
     var prominent: Bool = true
     var large: Bool = false
+    var minWidth: CGFloat = 0
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: large ? 17 : 13, weight: .semibold, design: .rounded))
+            .font(.system(size: large ? 17 : 13, weight: .semibold))
+            .lineLimit(1)
             .foregroundStyle(prominent ? Color.white : Color.primary)
-            .padding(.horizontal, large ? 30 : 22)
-            .padding(.vertical, large ? 13 : 9)
+            .padding(.horizontal, large ? 28 : 20)
+            .frame(minWidth: minWidth)
+            .padding(.vertical, large ? 12 : 8)
             .background(
-                ZStack {
-                    if prominent {
-                        Capsule().fill(LinearGradient(
-                            colors: [tint.opacity(0.80), tint],
-                            startPoint: .top, endPoint: .bottom
-                        ))
-                        Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5)
-                    } else {
-                        Capsule().fill(Color.primary.opacity(0.09))
-                    }
-                }
+                Capsule().fill(prominent ? tint : Color.primary.opacity(0.09))
             )
-            .shadow(color: prominent ? tint.opacity(0.35) : Color.clear, radius: 6, x: 0, y: 3)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .shadow(color: prominent ? Color.black.opacity(0.12) : Color.clear, radius: 1, x: 0, y: 0.5)
+            .brightness(configuration.isPressed ? -0.06 : 0)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
     }
 }
 
-/// Round icon button used beside the primary pill.
+/// Round icon button used beside the primary pill and in the panel header.
 struct CircleIconButtonStyle: ButtonStyle {
+    var size: CGFloat = 34
+
     func makeBody(configuration: Configuration) -> some View {
-        CircleIconBody(configuration: configuration)
+        CircleIconBody(configuration: configuration, size: size)
     }
 
     private struct CircleIconBody: View {
         let configuration: ButtonStyleConfiguration
+        let size: CGFloat
         @State private var hovering = false
 
         var body: some View {
             configuration.label
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.primary.opacity(0.75))
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(Color.primary.opacity(configuration.isPressed ? 0.16 : (hovering ? 0.11 : 0.07))))
-                .scaleEffect(configuration.isPressed ? 0.93 : 1)
-                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+                .font(.system(size: size > 30 ? 13 : 12, weight: .semibold))
+                .foregroundStyle(Color.primary.opacity(hovering ? 0.85 : 0.65))
+                .frame(width: size, height: size)
+                .background(Circle().fill(Color.primary.opacity(configuration.isPressed ? 0.16 : (hovering ? 0.11 : 0.06))))
+                .scaleEffect(configuration.isPressed ? 0.94 : 1)
+                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
                 .contentShape(Circle())
         }

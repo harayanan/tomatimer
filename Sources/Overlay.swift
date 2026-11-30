@@ -7,6 +7,7 @@ struct PromptAction {
 }
 
 /// Content for both the full-screen overlay and the smaller centred card.
+/// Return runs `primary`. Esc runs `escape`, which must be the safe choice (no state lost).
 struct Prompt {
     var symbol: String
     var tint: Color
@@ -16,11 +17,13 @@ struct Prompt {
     var intention: Binding<String>?
     var primary: PromptAction
     var secondary: PromptAction?
-    var tertiary: PromptAction?
+    /// Small text links under the buttons.
+    var links: [PromptAction] = []
+    var escape: () -> Void
 }
 
 enum OverlayKind {
-    case phaseEnd, away, drift
+    case phaseEnd, away, drift, distraction
 }
 
 /// Borderless window that can take keyboard focus (Return / Esc).
@@ -33,12 +36,15 @@ final class OverlayWindow: NSWindow {
 final class OverlayController {
     private var windows: [NSWindow] = []
     private(set) var kind: OverlayKind?
+    /// The app that was in front before a prompt took focus; it gets focus back on dismiss.
+    private var previousApp: NSRunningApplication?
 
     var isShowing: Bool { !windows.isEmpty }
 
     /// Dims and blurs every display; the prompt sits on the display under the pointer.
     func showFullscreen(_ prompt: Prompt, kind: OverlayKind) {
-        dismiss(animated: false)
+        rememberFrontApp()
+        dismiss(animated: false, restoreFocus: false)
         self.kind = kind
         let target = Self.screenUnderPointer()
         for screen in NSScreen.screens {
@@ -52,7 +58,8 @@ final class OverlayController {
 
     /// A floating card centred on the display under the pointer.
     func showCard(_ prompt: Prompt, kind: OverlayKind) {
-        dismiss(animated: false)
+        rememberFrontApp()
+        dismiss(animated: false, restoreFocus: false)
         self.kind = kind
         let screen = Self.screenUnderPointer()
         let hosting = NSHostingView(rootView: CardView(prompt: prompt))
@@ -69,11 +76,18 @@ final class OverlayController {
         present(window, makeKey: true)
     }
 
-    func dismiss(animated: Bool = true) {
+    /// Close the prompt. By default the app the user was in gets keyboard focus back.
+    func dismiss(animated: Bool = true, restoreFocus: Bool = true) {
         let closing = windows
         windows = []
         kind = nil
         guard !closing.isEmpty else { return }
+        if restoreFocus {
+            if let app = previousApp, !app.isTerminated, !app.isHidden, NSApp.isActive {
+                app.activate(options: [])
+            }
+            previousApp = nil
+        }
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.25
@@ -89,6 +103,14 @@ final class OverlayController {
     }
 
     // MARK: Helpers
+
+    private func rememberFrontApp() {
+        let front = NSWorkspace.shared.frontmostApplication
+        // Keep the original app when one prompt replaces another.
+        if let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            previousApp = front
+        }
+    }
 
     private func makeWindow<V: View>(frame: NSRect, content: V) -> NSWindow {
         let window = OverlayWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -170,10 +192,10 @@ struct CardView: View {
             .padding(.vertical, 28)
             .padding(.horizontal, 24)
             .background(VisualEffect(material: .hudWindow))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5)
             )
     }
 }
@@ -183,7 +205,11 @@ struct PromptBody: View {
     let large: Bool
     /// Off for snapshots, so views render in their final state.
     static var animate = true
+    /// Buttons and the text field ignore input for a moment after the prompt appears,
+    /// so keystrokes meant for another app (Return, typing) don't trigger anything.
+    static let armDelay: TimeInterval = 1.2
     @State private var appeared = !PromptBody.animate
+    @State private var armed = !PromptBody.animate
     @State private var pulse = false
 
     private var badge: CGFloat { large ? 92 : 58 }
@@ -195,12 +221,9 @@ struct PromptBody: View {
                     .stroke(prompt.tint.opacity(0.5), lineWidth: 2)
                     .frame(width: badge, height: badge)
                     .scaleEffect(pulse ? 1.45 : 1)
-                    .opacity(pulse ? 0 : 0.9)
+                    .opacity(pulse ? 0 : (PromptBody.animate ? 0.9 : 0))
                 Circle()
-                    .fill(RadialGradient(
-                        colors: [prompt.tint.opacity(0.38), prompt.tint.opacity(0.16)],
-                        center: .center, startRadius: 0, endRadius: badge / 2
-                    ))
+                    .fill(prompt.tint.opacity(0.22))
                     .frame(width: badge, height: badge)
                 Image(systemName: prompt.symbol)
                     .font(.system(size: large ? 38 : 22, weight: .semibold))
@@ -209,12 +232,12 @@ struct PromptBody: View {
             .frame(width: badge * 1.5, height: badge * 1.3)
 
             Text(prompt.eyebrow.uppercased())
-                .font(.system(size: large ? 13 : 11, weight: .semibold, design: .rounded))
-                .tracking(2)
+                .font(.system(size: large ? 13 : 11, weight: .semibold))
+                .tracking(1.5)
                 .foregroundStyle(prompt.tint)
 
             Text(prompt.title)
-                .font(.system(size: large ? 52 : 25, weight: .bold, design: .rounded))
+                .font(.system(size: large ? 50 : 24, weight: .bold))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.white)
 
@@ -234,30 +257,47 @@ struct PromptBody: View {
                     .padding(.vertical, 10)
                     .padding(.horizontal, 14)
                     .frame(maxWidth: 420)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.10)))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.10)))
                     .onSubmit { prompt.primary.action() }
+                    .disabled(!armed)
             }
 
             HStack(spacing: 12) {
                 if let secondary = prompt.secondary {
                     Button(secondary.title, action: secondary.action)
                         .buttonStyle(PillButtonStyle(tint: prompt.tint, prominent: false, large: large))
-                        .keyboardShortcut(.cancelAction)
                 }
                 Button(prompt.primary.title, action: prompt.primary.action)
                     .buttonStyle(PillButtonStyle(tint: prompt.tint, large: large))
                     .keyboardShortcut(.defaultAction)
             }
+            .disabled(!armed)
             .padding(.top, large ? 10 : 6)
 
-            if let tertiary = prompt.tertiary {
-                Button(tertiary.title, action: tertiary.action)
-                    .buttonStyle(.plain)
-                    .font(.system(size: large ? 14 : 12))
-                    .foregroundStyle(Color.white.opacity(0.55))
-                    .padding(.top, 2)
+            if !prompt.links.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(prompt.links.indices, id: \.self) { i in
+                        if i > 0 {
+                            Text("·").foregroundStyle(Color.white.opacity(0.4))
+                        }
+                        Button(prompt.links[i].title, action: prompt.links[i].action)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.white.opacity(0.7))
+                    }
+                }
+                .font(.system(size: large ? 15 : 12.5))
+                .disabled(!armed)
+                .padding(.top, 2)
             }
         }
+        // Esc: always the safe choice. Active immediately. Kept out of the layout.
+        .background(
+            Button("", action: prompt.escape)
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.plain)
+                .opacity(0)
+                .accessibilityHidden(true)
+        )
         .environment(\.colorScheme, .dark)
         .scaleEffect(appeared ? 1 : 0.94)
         .opacity(appeared ? 1 : 0)
@@ -265,7 +305,8 @@ struct PromptBody: View {
         .onAppear {
             guard Self.animate else { return }
             withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) { appeared = true }
-            withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false).delay(0.4)) { pulse = true }
+            withAnimation(.easeOut(duration: 1.8).repeatCount(3, autoreverses: false).delay(0.4)) { pulse = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.armDelay) { armed = true }
         }
     }
 }

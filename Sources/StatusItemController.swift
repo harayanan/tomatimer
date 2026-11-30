@@ -12,6 +12,7 @@ final class StatusItemController: NSObject {
     private var cancellables = Set<AnyCancellable>()
     private var pulseTimer: Timer?
     private var pulseDim = false
+    private var pulsesLeft = 0
     private var attention = false
     private var lastSignature = ""
 
@@ -40,25 +41,46 @@ final class StatusItemController: NSObject {
         refresh()
     }
 
-    /// Pulse the item amber while the user has drifted off.
+    /// Amber glyph while the user has drifted off. It pulses three times, then holds.
     func setAttention(_ on: Bool) {
         guard on != attention else { return }
         attention = on
-        pulseTimer?.invalidate()
-        pulseTimer = nil
-        item.button?.alphaValue = 1
-        if on {
-            let t = Timer(timeInterval: 0.8, target: self, selector: #selector(pulse), userInfo: nil, repeats: true)
-            t.tolerance = 0.1
-            RunLoop.main.add(t, forMode: .common)
-            pulseTimer = t
-        }
+        stopPulse()
+        if on { pulseAttention() }
         lastSignature = ""
         refresh()
     }
 
+    /// Three slow pulses (called on each new reminder), then steady.
+    func pulseAttention() {
+        guard attention else { return }
+        stopPulse()
+        pulsesLeft = 6
+        let t = Timer(timeInterval: 0.8, target: self, selector: #selector(pulse), userInfo: nil, repeats: true)
+        t.tolerance = 0.1
+        RunLoop.main.add(t, forMode: .common)
+        pulseTimer = t
+    }
+
+    private func stopPulse() {
+        pulseTimer?.invalidate()
+        pulseTimer = nil
+        pulseDim = false
+        item.button?.alphaValue = 1
+    }
+
     func closePopover() {
         popover.performClose(nil)
+    }
+
+    /// Open (or close) the panel. Anchored to `view` when given (the floating timer),
+    /// otherwise to the menu bar item.
+    func togglePanel(from view: NSView? = nil) {
+        if popover.isShown {
+            popover.performClose(nil)
+        } else {
+            showPopover(from: view)
+        }
     }
 
     // MARK: Clicks
@@ -80,11 +102,11 @@ final class StatusItemController: NSObject {
         }
     }
 
-    private func showPopover() {
-        guard let button = item.button else { return }
+    private func showPopover(from view: NSView? = nil) {
+        guard let anchor = view ?? item.button else { return }
         engine.refreshDay()
         activateApp()
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
 
@@ -106,6 +128,8 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func pulse() {
+        guard pulsesLeft > 0 else { stopPulse(); return }
+        pulsesLeft -= 1
         pulseDim.toggle()
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.7
@@ -148,7 +172,10 @@ enum MenuBarGlyph {
 
     static func image(state: RunState, phase: Phase, fraction: Double, attention: Bool) -> NSImage {
         if attention && state != .running {
-            return pie(fraction: 1, color: Theme.attention)
+            // Same shape as the normal state, drawn in amber, so paused vs idle stays readable.
+            return state == .paused
+                ? paused(fraction: fraction, color: Theme.attention)
+                : idle(color: Theme.attention)
         }
         switch state {
         case .running: return pie(fraction: fraction, color: Theme.nsColor(for: phase))
@@ -157,9 +184,13 @@ enum MenuBarGlyph {
         }
     }
 
+    /// Countdown text. Padded to five characters with a figure space (digit-wide) so the
+    /// item keeps its width from 10:00 to 9:59 and the icons beside it don't shift.
     static func title(_ text: String, paused: Bool) -> NSAttributedString {
-        NSAttributedString(string: " " + text, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium),
+        var padded = text
+        while padded.count < 5 { padded += "\u{2007}" }
+        return NSAttributedString(string: " " + padded, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
             .foregroundColor: paused ? NSColor.secondaryLabelColor : NSColor.labelColor,
             .baselineOffset: 0.5,
         ])
@@ -183,53 +214,54 @@ enum MenuBarGlyph {
         }
     }
 
-    /// Template: ring, faint remaining wedge, pause bars.
-    static func paused(fraction: Double) -> NSImage {
+    /// Ring, faint remaining wedge, pause bars. Template (adapts to the menu bar) unless coloured.
+    static func paused(fraction: Double, color: NSColor? = nil) -> NSImage {
+        let ink = color ?? NSColor.black
         let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let c = NSPoint(x: rect.midX, y: rect.midY)
             let ring = NSBezierPath(ovalIn: circleRect(c, 6.9))
             ring.lineWidth = 1.5
-            NSColor.black.setStroke()
+            ink.setStroke()
             ring.stroke()
 
-            NSColor.black.withAlphaComponent(0.22).setFill()
+            ink.withAlphaComponent(0.22).setFill()
             wedge(c, radius: 4.9, fraction: fraction)?.fill()
 
-            NSColor.black.setFill()
+            ink.setFill()
             for dx in [-1.75, 1.75] as [CGFloat] {
                 NSBezierPath(roundedRect: NSRect(x: c.x + dx - 0.8, y: c.y - 2.75, width: 1.6, height: 5.5),
                              xRadius: 0.8, yRadius: 0.8).fill()
             }
             return true
         }
-        img.isTemplate = true
+        img.isTemplate = color == nil
         return img
     }
 
-    /// Template: small tomato outline (ring + calyx).
-    static func idle() -> NSImage {
+    /// Small tomato outline: body plus two splayed leaves (no stem, which read as a
+    /// stopwatch crown at 16 px). Template unless coloured.
+    static func idle(color: NSColor? = nil) -> NSImage {
+        let ink = color ?? NSColor.black
         let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            let c = NSPoint(x: rect.midX, y: rect.midY - 1.2)
+            let c = NSPoint(x: rect.midX, y: rect.midY - 1.0)
             let r: CGFloat = 6.0
             let body = NSBezierPath(ovalIn: circleRect(c, r))
             body.lineWidth = 1.5
-            NSColor.black.setStroke()
+            ink.setStroke()
             body.stroke()
 
-            NSColor.black.setFill()
+            ink.setFill()
             let top = c.y + r
-            for (dx, angle) in [(-2.5, 26.0), (2.5, -26.0)] as [(CGFloat, CGFloat)] {
-                var t = AffineTransform(translationByX: c.x + dx, byY: top + 0.3)
+            for (dx, angle) in [(-2.3, 40.0), (2.3, -40.0)] as [(CGFloat, CGFloat)] {
+                var t = AffineTransform(translationByX: c.x + dx, byY: top + 0.6)
                 t.rotate(byDegrees: angle)
-                let leaf = NSBezierPath(ovalIn: NSRect(x: -2.9, y: -1.2, width: 5.8, height: 2.4))
+                let leaf = NSBezierPath(ovalIn: NSRect(x: -3.0, y: -1.15, width: 6.0, height: 2.3))
                 leaf.transform(using: t)
                 leaf.fill()
             }
-            NSBezierPath(roundedRect: NSRect(x: c.x - 0.7, y: top - 0.2, width: 1.4, height: 3.2),
-                         xRadius: 0.7, yRadius: 0.7).fill()
             return true
         }
-        img.isTemplate = true
+        img.isTemplate = color == nil
         return img
     }
 

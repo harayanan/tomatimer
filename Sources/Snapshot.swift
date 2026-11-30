@@ -13,6 +13,7 @@ enum Snapshot {
         let settings = Settings()
         let engine = TimerEngine(settings: settings)
         engine.intention = "Q3 board deck: market sizing"
+        settings.distractingApps = ["com.tinyspeck.slackmacgap", "com.apple.MobileSMS"]
 
         // Menu bar states
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
@@ -42,24 +43,38 @@ enum Snapshot {
             symbol: "leaf.fill", tint: Theme.color(for: .shortBreak),
             eyebrow: "Focus complete · 5 today", title: "Take a 5-minute break",
             detail: "Stand up, drink water, look at something far away.", intention: nil,
-            primary: PromptAction(title: "Start break") {}, secondary: PromptAction(title: "Skip break") {},
-            tertiary: PromptAction(title: "Close") {}
+            primary: PromptAction(title: "Start break") {}, secondary: PromptAction(title: "5 more minutes") {},
+            links: [PromptAction(title: "Skip break") {}, PromptAction(title: "Close") {}], escape: {}
         )
         let backPrompt = Prompt(
             symbol: "target", tint: Theme.color(for: .focus),
             eyebrow: "Break over", title: "Back to work", detail: nil,
             intention: .constant("Q3 board deck: market sizing"),
             primary: PromptAction(title: "Start focus") {}, secondary: PromptAction(title: "5 more minutes") {},
-            tertiary: PromptAction(title: "Done for today") {}
+            links: [PromptAction(title: "Done for today") {}], escape: {}
         )
         let awayPrompt = Prompt(
-            symbol: "arrow.uturn.backward.circle.fill", tint: Theme.color(for: .focus),
-            eyebrow: "Welcome back", title: "Away 7 min",
-            detail: "Resume: Q3 board deck: market sizing · 11:42 left", intention: nil,
-            primary: PromptAction(title: "Back to it") {}, secondary: PromptAction(title: "Restart block") {},
-            tertiary: PromptAction(title: "Pause timer") {}
+            symbol: "arrow.uturn.backward", tint: Theme.color(for: .focus),
+            eyebrow: "Welcome back", title: "No input for 17 min",
+            detail: "Q3 board deck: market sizing · 11:42 left", intention: nil,
+            primary: PromptAction(title: "I was working") {}, secondary: PromptAction(title: "Add back 17 min") {},
+            links: [PromptAction(title: "Pause timer") {}, PromptAction(title: "Restart block") {}], escape: {}
         )
-        for (name, prompt) in [("overlay-break", breakPrompt), ("overlay-back", backPrompt)] {
+        let distractionPrompt = Prompt(
+            symbol: "scope", tint: Theme.color(for: .focus),
+            eyebrow: "Focus · 11:42 left", title: "You're in Slack",
+            detail: "Working on: Q3 board deck: market sizing", intention: nil,
+            primary: PromptAction(title: "Back to it") {}, secondary: PromptAction(title: "This is work") {},
+            links: [PromptAction(title: "Pause timer") {}], escape: {}
+        )
+        let awayDonePrompt = Prompt(
+            symbol: "target", tint: Theme.color(for: .focus),
+            eyebrow: "Block finished while you were away · 5 today", title: "Start the next block?",
+            detail: "You were away 22 minutes.", intention: .constant("Q3 board deck: market sizing"),
+            primary: PromptAction(title: "Start focus") {}, secondary: PromptAction(title: "Take the break") {},
+            links: [PromptAction(title: "Close") {}], escape: {}
+        )
+        for (name, prompt) in [("overlay-break", breakPrompt), ("overlay-back", backPrompt), ("overlay-awaydone", awayDonePrompt)] {
             let view = ZStack {
                 LinearGradient(colors: [Color(red: 0.16, green: 0.13, blue: 0.20), Color(red: 0.07, green: 0.07, blue: 0.10)],
                                startPoint: .top, endPoint: .bottom)
@@ -68,17 +83,42 @@ enum Snapshot {
             .frame(width: 1440, height: 900)
             render(view, appearance: .darkAqua, name: name, out: out)
         }
-        let card = ZStack {
-            LinearGradient(colors: [Color(red: 0.35, green: 0.45, blue: 0.62), Color(red: 0.62, green: 0.48, blue: 0.55)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            PromptBody(prompt: awayPrompt, large: false)
-                .frame(width: 420)
-                .padding(.vertical, 28)
-                .padding(.horizontal, 24)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(white: 0.12).opacity(0.92)))
+        for (name, prompt) in [("card-away", awayPrompt), ("card-distraction", distractionPrompt)] {
+            let card = ZStack {
+                LinearGradient(colors: [Color(red: 0.35, green: 0.45, blue: 0.62), Color(red: 0.62, green: 0.48, blue: 0.55)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                PromptBody(prompt: prompt, large: false)
+                    .frame(width: 420)
+                    .padding(.vertical, 28)
+                    .padding(.horizontal, 24)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 0.12).opacity(0.92)))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+            }
+            .frame(width: 760, height: 480)
+            render(card, appearance: .darkAqua, name: name, out: out)
         }
-        .frame(width: 760, height: 460)
-        render(card, appearance: .darkAqua, name: "card-away", out: out)
+
+        // Floating mini-timer: running, paused, idle with attention
+        let model = MiniTimerModel()
+        let miniStates: [(String, Phase, RunState, Double, Bool)] = [
+            ("running", .focus, .running, 0.62, false),
+            ("paused", .focus, .paused, 0.41, false),
+            ("break", .shortBreak, .running, 0.55, false),
+            ("attention", .focus, .idle, 1, true),
+        ]
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+            for (name, phase, state, fraction, attention) in miniStates {
+                engine.debugSet(phase: phase, state: state, fraction: fraction, cycle: 2, today: 4)
+                model.attention = attention
+                let view = ZStack {
+                    (appearance == .darkAqua ? Color(white: 0.22) : Color(white: 0.86))
+                    MiniTimerView(engine: engine, model: model)
+                }
+                .frame(width: 120, height: 46)
+                render(view, appearance: appearance, name: "mini-\(name)-\(mode)", out: out)
+            }
+        }
 
         print("snapshots written to \(outDir)")
     }
@@ -121,9 +161,10 @@ enum Snapshot {
             (MenuBarGlyph.image(state: .paused, phase: .focus, fraction: 0.55, attention: false), "13:45", true),
             (MenuBarGlyph.image(state: .idle, phase: .focus, fraction: 1, attention: false), nil, false),
             (MenuBarGlyph.image(state: .idle, phase: .focus, fraction: 1, attention: true), nil, false),
+            (MenuBarGlyph.image(state: .paused, phase: .focus, fraction: 0.55, attention: true), "9:12", true),
         ]
         let scale: CGFloat = 4
-        let width: CGFloat = 560, height: CGFloat = 24
+        let width: CGFloat = 640, height: CGFloat = 24
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width * scale), pixelsHigh: Int(height * scale),
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!

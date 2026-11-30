@@ -31,6 +31,12 @@ final class Settings: ObservableObject {
     @Published var awayMinutes: Int { didSet { save(awayMinutes, "awayMinutes") } }
     @Published var reminderMinutes: Int { didSet { save(reminderMinutes, "reminderMinutes") } }
     @Published var soundOn: Bool { didSet { defaults.set(soundOn, forKey: "soundOn") } }
+    /// Small floating timer pill, for when the menu bar item is crowded out or hidden by the notch.
+    @Published var floatingTimer: Bool { didSet { defaults.set(floatingTimer, forKey: "floatingTimer") } }
+    /// Nudge when a listed app comes to the front during a focus block.
+    @Published var nudgeDistractions: Bool { didSet { defaults.set(nudgeDistractions, forKey: "nudgeDistractions") } }
+    /// Bundle identifiers of apps the user marked as distracting.
+    @Published var distractingApps: [String] { didSet { defaults.set(distractingApps, forKey: "distractingApps") } }
 
     init() {
         defaults.register(defaults: [
@@ -38,9 +44,12 @@ final class Settings: ObservableObject {
             "shortBreakMinutes": 5,
             "longBreakMinutes": 15,
             "longBreakEvery": 4,
-            "awayMinutes": 3,
+            "awayMinutes": 15,
             "reminderMinutes": 5,
             "soundOn": true,
+            "floatingTimer": true,
+            "nudgeDistractions": true,
+            "distractingApps": [String](),
         ])
         focusMinutes = defaults.integer(forKey: "focusMinutes")
         shortBreakMinutes = defaults.integer(forKey: "shortBreakMinutes")
@@ -49,6 +58,9 @@ final class Settings: ObservableObject {
         awayMinutes = defaults.integer(forKey: "awayMinutes")
         reminderMinutes = defaults.integer(forKey: "reminderMinutes")
         soundOn = defaults.bool(forKey: "soundOn")
+        floatingTimer = defaults.bool(forKey: "floatingTimer")
+        nudgeDistractions = defaults.bool(forKey: "nudgeDistractions")
+        distractingApps = defaults.stringArray(forKey: "distractingApps") ?? []
     }
 
     func duration(for phase: Phase) -> TimeInterval {

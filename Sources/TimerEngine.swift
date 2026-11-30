@@ -26,6 +26,13 @@ final class TimerEngine: NSObject, ObservableObject {
     var onTick: (() -> Void)?
 
     private var endDate: Date?
+    /// Set when a focus block was extended after it already finished and counted.
+    private var isExtension = false
+    /// When the current run started from idle, and whether a session was active before it.
+    /// A pause within `undoWindow` of that start is treated as "I didn't mean to start".
+    private var startedFromIdleAt: Date?
+    private var sessionWasActive = false
+    private let undoWindow: TimeInterval = 5
     private var ticker: Timer?
     private var cancellables = Set<AnyCancellable>()
 
@@ -81,6 +88,10 @@ final class TimerEngine: NSObject, ObservableObject {
         guard state != .running else { return }
         if state == .idle {
             remaining = currentDuration
+            startedFromIdleAt = Date()
+            sessionWasActive = sessionActive
+        } else {
+            startedFromIdleAt = nil
         }
         endDate = Date().addingTimeInterval(remaining)
         state = .running
@@ -96,14 +107,51 @@ final class TimerEngine: NSObject, ObservableObject {
         stopTicking()
     }
 
+    /// Start, pause or resume. Pausing within a few seconds of a fresh start undoes the start,
+    /// so an accidental click does not open a session (and its reminders).
     func toggle() {
-        state == .running ? pause() : start()
+        guard state == .running else { start(); return }
+        if let t = startedFromIdleAt, Date().timeIntervalSince(t) < undoWindow {
+            stopTicking()
+            endDate = nil
+            startedFromIdleAt = nil
+            state = .idle
+            remaining = currentDuration
+            sessionActive = sessionWasActive
+        } else {
+            pause()
+        }
+    }
+
+    /// Add time to the running or paused phase (the panel's "+5 min").
+    func addTime(minutes: Int) {
+        guard state != .idle else { return }
+        let extra = TimeInterval(minutes * 60)
+        currentDuration += extra
+        remaining += extra
+        if let end = endDate { endDate = end.addingTimeInterval(extra) }
+        startedFromIdleAt = nil
+    }
+
+    /// Go back to focus for a few more minutes after a block finished (the overlay's "5 more minutes").
+    /// The block was already counted, so the extension is not counted again.
+    func startExtraFocus(minutes: Int) {
+        stopTicking()
+        phase = .focus
+        isExtension = true
+        currentDuration = TimeInterval(minutes * 60)
+        remaining = currentDuration
+        state = .idle
+        start()
+        startedFromIdleAt = nil
     }
 
     /// Reset the current phase to its full length without starting it.
     func reset() {
         stopTicking()
         endDate = nil
+        isExtension = false
+        startedFromIdleAt = nil
         state = .idle
         currentDuration = settings.duration(for: phase)
         remaining = currentDuration
@@ -128,12 +176,15 @@ final class TimerEngine: NSObject, ObservableObject {
         remaining = currentDuration
         state = .idle
         start()
+        startedFromIdleAt = nil
     }
 
     /// Stop for the day: back to an idle focus block, no more reminders.
     func endSession() {
         stopTicking()
         endDate = nil
+        isExtension = false
+        startedFromIdleAt = nil
         phase = .focus
         cyclePosition = 0
         state = .idle
@@ -175,13 +226,17 @@ final class TimerEngine: NSObject, ObservableObject {
 
     private func finishPhase(natural: Bool) {
         let finished = phase
+        let endedAt = endDate ?? Date()
+        let wasExtension = isExtension
         stopTicking()
         endDate = nil
+        isExtension = false
+        startedFromIdleAt = nil
 
         if finished == .focus {
-            if natural {
+            if natural && !wasExtension {
                 cyclePosition += 1
-                recordCompletion()
+                recordCompletion(endedAt: endedAt)
             }
             phase = cyclePosition >= settings.longBreakEvery ? .longBreak : .shortBreak
         } else {
@@ -196,8 +251,10 @@ final class TimerEngine: NSObject, ObservableObject {
         if natural { onPhaseFinished?(finished) }
     }
 
-    private func recordCompletion() {
+    /// Counts toward today only if the block ended today (a lid closed overnight ends it yesterday).
+    private func recordCompletion(endedAt: Date) {
         refreshDay()
+        guard Self.dayString(endedAt) == Self.today() else { return }
         completedToday += 1
         let d = UserDefaults.standard
         d.set(Self.today(), forKey: "countDay")
@@ -210,9 +267,11 @@ final class TimerEngine: NSObject, ObservableObject {
         remaining = currentDuration
     }
 
-    private static func today() -> String {
+    private static func today() -> String { dayString(Date()) }
+
+    private static func dayString(_ date: Date) -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
+        return f.string(from: date)
     }
 }
