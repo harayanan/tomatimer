@@ -104,23 +104,18 @@ final class TimerEngine: NSObject, ObservableObject {
         remaining = max(0, end.timeIntervalSinceNow)
         endDate = nil
         state = .paused
+        startedFromIdleAt = nil
         stopTicking()
     }
 
-    /// Start, pause or resume. Pausing within a few seconds of a fresh start undoes the start,
-    /// so an accidental click does not open a session (and its reminders).
+    /// Start, pause or resume. A pause always keeps the remaining time. A pause within a few
+    /// seconds of a fresh start also closes the session it opened, so an accidental click
+    /// does not lead to drift reminders. Resuming opens it again.
     func toggle() {
         guard state == .running else { start(); return }
-        if let t = startedFromIdleAt, Date().timeIntervalSince(t) < undoWindow {
-            stopTicking()
-            endDate = nil
-            startedFromIdleAt = nil
-            state = .idle
-            remaining = currentDuration
-            sessionActive = sessionWasActive
-        } else {
-            pause()
-        }
+        let quickPause = startedFromIdleAt.map { Date().timeIntervalSince($0) < undoWindow } ?? false
+        pause()
+        if quickPause { sessionActive = sessionWasActive }
     }
 
     /// Add time to the running or paused phase (the panel's "+5 min").

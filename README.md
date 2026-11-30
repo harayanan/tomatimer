@@ -17,7 +17,7 @@ Manual install: download `Tomatimer.zip` from [Releases](https://github.com/hara
 ## What it does
 
 - **Menu bar:** a pie that empties as time runs down, plus the countdown (fixed width, so neighbouring icons don't shift). Red = focus, green = break, blue = long break. Paused shows pause bars; idle shows a small tomato. Amber means a reminder is waiting.
-- **Left-click** the menu bar item to start, pause or resume. Pausing within 5 seconds of a start undoes it. **Right-click** (or ⌥-click) opens the panel.
+- **Left-click** the menu bar item to start, pause or resume. Pausing keeps the time left; a pause in the first 5 seconds also stops drift reminders until you resume. **Right-click** (or ⌥-click) opens the panel.
 - **Floating timer:** a small pill (pie + countdown) that stays on screen during a session, for when the menu bar item is hidden behind the notch. Click to start/pause, right-click for the panel, drag to move. Can be turned off in settings.
 - **Panel:** a large dial (click it to pause/resume), the end time, "+5 min", a "What are you working on?" field, reset/skip, today's sessions and settings.
 - **End of each phase:** a full-screen overlay on every display with a chime, or a smaller card with no chime when the microphone or camera is in use. Return = primary action, Esc = close without changing anything. Buttons ignore input for 1.2 s so typing in another app doesn't trigger them. Focus returns to the app you were in.
