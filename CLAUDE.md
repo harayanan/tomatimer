@@ -17,7 +17,10 @@ macOS menu bar Pomodoro timer. Swift 5 mode, AppKit + SwiftUI, compiled with `sw
 - `Sources/StatusItemController.swift` — menu bar pie + countdown, left-click toggle / right-click panel, drift pulse, `MenuBarGlyph` drawing.
 - `Sources/PopoverView.swift` — SwiftUI popover and settings.
 - `Sources/Overlay.swift` — full-screen overlay and card windows.
-- `Sources/AttentionMonitor.swift` — away detection (CGEventSource idle time, sleep gaps) and drift reminders.
+- `Sources/AttentionMonitor.swift` — away detection (CGEventSource idle time, sleep gaps), drift reminders (held while idle), 60-min idle session end.
+- `Sources/DistractionMonitor.swift` — distracting-apps nudge (NSWorkspace activation, no permissions) and `AppCatalog` helpers. App blocking plugs in here.
+- `Sources/MiniTimer.swift` — floating pill timer (NSPanel, click/right-click/drag).
+- `Sources/MediaActivity.swift` — mic/camera in-use check (call detection) for choosing card vs full screen.
 - `Sources/HotKey.swift` — Carbon global hotkey (⌃⌥P).
 - `Sources/Snapshot.swift` — `--snapshot` render mode for CI design review.
 - `scripts/mask-icon.py`, `scripts/icon-prompt.md`, `scripts/icon-artwork-source.png` — icon pipeline.
@@ -25,4 +28,6 @@ macOS menu bar Pomodoro timer. Swift 5 mode, AppKit + SwiftUI, compiled with `sw
 ## Conventions
 - All UI classes are `@MainActor`. Timers use target/selector (not closures) to avoid Sendable-closure isolation errors.
 - Ticks run only while a timer runs. Keep idle CPU at zero.
-- Planned: app blocking (NSWorkspace frontmost-app observer, plugs into AttentionMonitor).
+- Prompts: Esc must always be the safe choice (`Prompt.escape`); buttons arm after 1.2 s.
+- Only the dial arc/knob animate; never put an implicit `.animation(value:)` on a container that holds the countdown Text.
+- Planned: app blocking (extend DistractionMonitor with off / nudge / block levels).
