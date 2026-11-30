@@ -146,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 detail: "Stand up, drink water, look at something far away.",
                 intention: nil,
                 primary: PromptAction(title: "Start break") { [weak self] in self?.engine.start() },
-                secondary: PromptAction(title: "5 more minutes") { [weak self] in
+                secondary: PromptAction(title: "Focus 5 more min") { [weak self] in
                     self?.engine.startExtraFocus(minutes: 5)
                 },
                 links: [PromptAction(title: "Skip break", action: skipBreakAndStart), close],

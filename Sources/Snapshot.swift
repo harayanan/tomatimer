@@ -43,7 +43,7 @@ enum Snapshot {
             symbol: "leaf.fill", tint: Theme.color(for: .shortBreak),
             eyebrow: "Focus complete · 5 today", title: "Take a 5-minute break",
             detail: "Stand up, drink water, look at something far away.", intention: nil,
-            primary: PromptAction(title: "Start break") {}, secondary: PromptAction(title: "5 more minutes") {},
+            primary: PromptAction(title: "Start break") {}, secondary: PromptAction(title: "Focus 5 more min") {},
             links: [PromptAction(title: "Skip break") {}, PromptAction(title: "Close") {}], escape: {}
         )
         let backPrompt = Prompt(
