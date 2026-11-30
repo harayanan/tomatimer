@@ -1,7 +1,7 @@
 # Tomatimer — Handover
 
 ## Status
-v1.0.6 released and installed by the user. Round 3 on `polish/v3`, awaiting the user's go to release.
+Round 3 released from `polish/v3` to `main` on 2026-11-30 (user approved). Not yet tested on a Mac: distraction nudge, mini-timer drag/click, Esc and 1.2 s guard, call detection, focus restore.
 
 ## Session 2026-11-25
 - Agreed scope with the user: menu bar item (not notch), very visible prompts, help returning after distraction. App blocking deferred.
