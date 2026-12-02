@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The break already happened while they were away; offer the next block first.
                 present(Prompt(
                     symbol: "target",
-                    tint: Theme.color(for: .focus),
+                    tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
                     eyebrow: "Block finished while you were away · \(count) today",
                     title: "Start the next block?",
                     detail: "You were away \(Self.minutesText(away)).",
@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             present(Prompt(
                 symbol: next == .longBreak ? "cup.and.saucer.fill" : "leaf.fill",
-                tint: Theme.color(for: next),
+                tint: Theme.color(for: next), colors: Theme.gradient(for: next),
                 eyebrow: "Focus complete · \(count) today",
                 title: next == .longBreak ? "Take a \(minutes)-minute long break" : "Take a \(minutes)-minute break",
                 detail: "Stand up, drink water, look at something far away.",
@@ -155,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             present(Prompt(
                 symbol: "target",
-                tint: Theme.color(for: .focus),
+                tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
                 eyebrow: "Break over",
                 title: "Back to work",
                 detail: nil,
@@ -182,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         play("Tink")
         overlay.showCard(Prompt(
             symbol: "arrow.uturn.backward",
-            tint: Theme.color(for: .focus),
+            tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
             eyebrow: "Welcome back",
             title: "No input for \(minutes) min",
             detail: intention.isEmpty
@@ -220,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         overlay.showCard(Prompt(
             symbol: "bell.fill",
-            tint: Color(nsColor: Theme.attention),
+            tint: Color(nsColor: Theme.attention), colors: Theme.attentionGradient,
             eyebrow: paused ? "Timer paused" : "No timer running",
             title: paused ? "Resume your focus block?" : "Start the next focus block?",
             detail: intention.isEmpty ? nil : "Next: \(intention)",
@@ -246,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let intention = engine.intention.trimmingCharacters(in: .whitespaces)
         overlay.showCard(Prompt(
             symbol: "scope",
-            tint: Theme.color(for: .focus),
+            tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
             eyebrow: "Focus · \(engine.timeString) left",
             title: "You're in \(name)",
             detail: intention.isEmpty ? "Is this part of the block?" : "Working on: \(intention)",

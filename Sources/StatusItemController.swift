@@ -194,16 +194,13 @@ enum MenuBarGlyph {
         NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
     }
 
-    static func opticalCentreOffset(_ font: NSFont) -> CGFloat {
-        -((font.ascender + font.descender) / 2 - font.capHeight / 2)
-    }
 
     static func title(_ text: String, paused: Bool) -> NSAttributedString {
         var padded = text
         while padded.count < 5 { padded += "\u{2007}" }
         return NSAttributedString(string: " " + padded, attributes: [
             .font: titleFont,
-            .baselineOffset: opticalCentreOffset(titleFont),
+            .baselineOffset: -Theme.opticalCentreOffset(titleFont),
             .foregroundColor: paused ? NSColor.secondaryLabelColor : NSColor.labelColor,
         ])
     }
@@ -250,35 +247,30 @@ enum MenuBarGlyph {
         return img
     }
 
-    /// Small solid tomato: a slightly squashed body with the calyx cut out of its top, then
-    /// two leaves and a stem drawn back in. Outline versions read as a ring at 16 px.
-    /// Template unless coloured.
+    /// Ring with a play triangle: "ready, click to start". Same ring as the running and
+    /// paused glyphs, so the three states read as one family. Template unless coloured.
     static func idle(color: NSColor? = nil) -> NSImage {
         let ink = color ?? NSColor.black
-        let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
-            let c = NSPoint(x: 8, y: 6.4)
-            let rx: CGFloat = 6.7, ry: CGFloat = 5.7
-            let top = c.y + ry
-            ink.setFill()
-            NSBezierPath(ovalIn: NSRect(x: c.x - rx, y: c.y - ry, width: rx * 2, height: ry * 2)).fill()
+        let img = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let c = NSPoint(x: rect.midX, y: rect.midY)
+            let ring = NSBezierPath(ovalIn: circleRect(c, 6.9))
+            ring.lineWidth = 1.5
+            ink.setStroke()
+            ring.stroke()
 
-            func leaf(dx: CGFloat, dy: CGFloat, w: CGFloat, h: CGFloat, angle: CGFloat) -> NSBezierPath {
-                var t = AffineTransform(translationByX: c.x + dx, byY: top + dy)
-                t.rotate(byDegrees: angle)
-                let p = NSBezierPath(ovalIn: NSRect(x: -w / 2, y: -h / 2, width: w, height: h))
-                p.transform(using: t)
-                return p
-            }
-            let ctx = NSGraphicsContext.current
-            ctx?.compositingOperation = .clear
-            for (dx, angle) in [(-2.7, -18.0), (2.7, 18.0)] as [(CGFloat, CGFloat)] {
-                leaf(dx: dx, dy: 0.2, w: 5.2, h: 2.6, angle: angle).fill()
-            }
-            ctx?.compositingOperation = .sourceOver
-            for (dx, angle) in [(-2.7, -18.0), (2.7, 18.0)] as [(CGFloat, CGFloat)] {
-                leaf(dx: dx, dy: 0.4, w: 4.4, h: 1.7, angle: angle).fill()
-            }
-            NSBezierPath(roundedRect: NSRect(x: c.x - 0.7, y: top, width: 1.4, height: 2.6), xRadius: 0.7, yRadius: 0.7).fill()
+            // Equilateral-ish triangle, nudged right so its visual centre (centroid) sits on c.
+            let h: CGFloat = 6.2, w: CGFloat = 5.4
+            let cx = c.x + w / 6
+            let tri = NSBezierPath()
+            tri.move(to: NSPoint(x: cx - w / 2, y: c.y + h / 2))
+            tri.line(to: NSPoint(x: cx + w / 2, y: c.y))
+            tri.line(to: NSPoint(x: cx - w / 2, y: c.y - h / 2))
+            tri.close()
+            tri.lineJoinStyle = .round
+            tri.lineWidth = 1
+            ink.setFill()
+            tri.fill()
+            tri.stroke()
             return true
         }
         img.isTemplate = color == nil

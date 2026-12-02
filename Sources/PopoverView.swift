@@ -20,6 +20,13 @@ struct PopoverView: View {
         engine.state == .paused ? Color.secondary : Theme.color(for: engine.phase)
     }
 
+    /// Dial gradient [head, tail]; grey while paused.
+    private var dialColors: [Color] {
+        engine.state == .paused ? [Color.secondary.opacity(0.75), Color.secondary.opacity(0.45)] : Theme.gradient(for: engine.phase)
+    }
+
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -40,8 +47,9 @@ struct PopoverView: View {
 
     private var timerPanel: some View {
         VStack(spacing: 0) {
-            DialView(engine: engine, tint: tint)
-                .frame(width: 196, height: 196)
+            DialView(engine: engine, tint: tint, colors: dialColors)
+                .frame(width: 200, height: 200)
+                .background(glow)
                 .padding(.bottom, 18)
             intentionField
                 .padding(.bottom, 16)
@@ -49,6 +57,16 @@ struct PopoverView: View {
                 .padding(.bottom, 16)
             footer
         }
+    }
+
+    /// Soft light behind the dial in the phase colour: stronger in dark mode (the twilight
+    /// look), faint in light mode so the panel stays native.
+    private var glow: some View {
+        RadialGradient(colors: [Theme.gradient(for: engine.phase)[0].opacity(scheme == .dark ? 0.30 : 0.10), .clear],
+                       center: .center, startRadius: 40, endRadius: 170)
+            .frame(width: 340, height: 340)
+            .opacity(engine.state == .paused ? 0.4 : 1)
+            .allowsHitTesting(false)
     }
 
     // MARK: Header
@@ -113,7 +131,9 @@ struct PopoverView: View {
                 .buttonStyle(CircleIconButtonStyle())
                 .help("Reset this block")
             Button(primaryTitle) { engine.toggle() }
-                .buttonStyle(PillButtonStyle(tint: Theme.color(for: engine.phase), minWidth: 128))
+                .buttonStyle(PillButtonStyle(tint: Theme.color(for: engine.phase),
+                                             colors: Theme.gradient(for: engine.phase), minWidth: 128))
+                .help("Start or pause from anywhere with ⌃⌥P")
             Button { engine.skip() } label: { Image(systemName: "forward.end.fill") }
                 .buttonStyle(CircleIconButtonStyle())
                 .help("Skip to next phase")
@@ -130,29 +150,33 @@ struct PopoverView: View {
 
     // MARK: Footer
 
+    /// Left: where you are in this set of blocks (matches "Focus · n of N" in the header).
+    /// Right: blocks finished today, with "End session" beside it when there is one to end.
     private var footer: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<max(1, settings.longBreakEvery), id: \.self) { i in
-                SessionPip(state: pipState(i))
+        HStack(spacing: 0) {
+            HStack(spacing: 5) {
+                ForEach(0..<max(1, settings.longBreakEvery), id: \.self) { i in
+                    SessionPip(state: pipState(i), colors: Theme.gradient(for: .focus))
+                }
             }
-            Text("\(engine.completedToday) today")
-                .font(.system(size: 12, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(Color.secondary)
-                .padding(.leading, 6)
-            Spacer()
+            .help("Blocks in this set")
+            .animation(.easeInOut(duration: 0.25), value: engine.cyclePosition)
+            Spacer(minLength: 8)
             if engine.sessionActive && engine.state != .running {
                 Button("End session") { engine.endSession() }
                     .buttonStyle(.plain)
-                    .font(.system(size: 12))
                     .foregroundStyle(Color.secondary)
-            } else {
-                Text("⌃⌥P")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.secondary.opacity(0.7))
-                    .help("Start or pause from anywhere")
+                Text("·")
+                    .foregroundStyle(Color.secondary.opacity(0.6))
+                    .padding(.horizontal, 6)
             }
+            Text("\(engine.completedToday) today")
+                .monospacedDigit()
+                .foregroundStyle(Color.secondary)
+                .help("Focus blocks finished today")
         }
+        .font(.system(size: 12))
+        .frame(height: 16)
     }
 
     private func pipState(_ i: Int) -> SessionPip.Kind {
@@ -305,22 +329,27 @@ private struct DistractionSettings: View {
 
 // MARK: - Dial
 
-/// Large countdown dial: quarter ticks, an arc for the time left (shrinks clockwise
-/// back to 12 o'clock), and a knob at its leading edge. Click to pause or resume.
-/// Only the arc and knob animate; the digits change in place.
+/// Countdown dial: a gradient ring for the time left (shrinks clockwise back to 12 o'clock)
+/// with a raised cap at its leading end, over a faint track and a soft bloom. The time is
+/// centred on the ring by its cap height; caption and "+5 min" hang below it, so they never
+/// move the digits. Click to start, pause or resume. Only the ring animates.
 struct DialView: View {
     @ObservedObject var engine: TimerEngine
     var tint: Color
+    /// [head, tail]
+    var colors: [Color]
     @State private var hovering = false
     /// Animated copy of `fraction`, so a per-second tick glides and a reset eases back.
     @State private var shown: Double
     @Environment(\.colorScheme) private var scheme
 
-    private let line: CGFloat = 13
+    private let line: CGFloat = 14
+    private static let digitFont = NSFont.monospacedDigitSystemFont(ofSize: 48, weight: .medium)
 
-    init(engine: TimerEngine, tint: Color) {
+    init(engine: TimerEngine, tint: Color, colors: [Color]) {
         _engine = ObservedObject(wrappedValue: engine)
         self.tint = tint
+        self.colors = colors
         _shown = State(initialValue: engine.state == .idle ? 1 : engine.fractionRemaining)
     }
 
@@ -328,67 +357,55 @@ struct DialView: View {
         engine.state == .idle ? 1 : engine.fractionRemaining
     }
 
-    private var arcColor: Color {
-        engine.state == .idle ? tint.opacity(0.35) : tint
-    }
+    private var head: Color { colors.first ?? tint }
+    private var tail: Color { colors.last ?? tint }
+    /// Idle shows the full ring, quieter, as "ready".
+    private var ringOpacity: Double { engine.state == .idle ? 0.55 : 1 }
 
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
             let radius = size / 2 - line / 2
+            let capHeight = Self.digitFont.capHeight
             ZStack {
                 // Track
                 Circle()
-                    .stroke(tint.opacity(scheme == .dark ? 0.14 : 0.10), lineWidth: line)
+                    .stroke(tail.opacity(scheme == .dark ? 0.22 : 0.12), lineWidth: line)
 
-                // Twelve ticks, longer at the quarters
-                ForEach(0..<12, id: \.self) { i in
-                    let major = i % 3 == 0
-                    Capsule()
-                        .fill(Color.primary.opacity(major ? 0.22 : 0.13))
-                        .frame(width: major ? 2 : 1.5, height: major ? 7 : 5)
-                        .offset(y: -(radius - line / 2 - (major ? 9 : 8)))
-                        .rotationEffect(.degrees(Double(i) * 30))
-                }
+                // Bloom under the ring (stronger in dark mode)
+                ring
+                    .blur(radius: 9)
+                    .opacity((scheme == .dark ? 0.75 : 0.35) * ringOpacity)
 
-                // Remaining-time arc
-                Circle()
-                    .trim(from: 0, to: shown)
-                    .stroke(
-                        AngularGradient(
-                            gradient: Gradient(colors: shown >= 0.999 || engine.state == .idle
-                                               ? [arcColor, arcColor] : [arcColor.opacity(0.6), arcColor]),
-                            center: .center,
-                            startAngle: .degrees(0),
-                            endAngle: .degrees(360 * max(shown, 0.01))
-                        ),
-                        style: StrokeStyle(lineWidth: line, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
+                ring.opacity(ringOpacity)
 
-                // Knob at the arc's leading edge
-                if engine.state != .idle && shown > 0.004 {
+                // Raised cap at the leading end, as on activity rings. Covers the 12 o'clock
+                // join when the ring is full.
+                if shown > 0.004 {
                     Circle()
-                        .fill(Color.white)
-                        .frame(width: line - 4, height: line - 4)
-                        .shadow(color: Color.black.opacity(0.25), radius: 1.5, y: 0.5)
+                        .fill(head)
+                        .frame(width: line, height: line)
+                        .shadow(color: Color.black.opacity(0.28), radius: 2, x: 0, y: 0)
                         .offset(y: -radius)
                         .rotationEffect(.degrees(360 * shown))
+                        .opacity(ringOpacity)
                 }
 
-                // Centre read-out (no implicit animation here, so digits never cross-fade)
-                VStack(spacing: 4) {
-                    Text(engine.timeString)
-                        .font(.system(size: 46, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(engine.state == .paused ? Color.secondary : Color.primary)
+                // Time, centred on the ring by its digits (no implicit animation: no cross-fade)
+                Text(engine.timeString)
+                    .font(Font(Self.digitFont as CTFont))
+                    .foregroundStyle(engine.state == .paused ? Color.secondary : Color.primary)
+                    .offset(y: Theme.opticalCentreOffset(Self.digitFont))
+
+                // Caption and "+5 min" below the digits
+                VStack(spacing: 8) {
                     centreCaption
                         .frame(height: 16)
                         .animation(.easeOut(duration: 0.15), value: hovering)
                     addTimeChip
-                        .padding(.top, 4)
                 }
-                .padding(.top, 22)  // balance the chip so the digits sit at the visual centre
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, size / 2 + capHeight / 2 + 10)
             }
             .frame(width: size, height: size)
         }
@@ -401,6 +418,23 @@ struct DialView: View {
             withAnimation(small ? .linear(duration: 1.0) : .easeInOut(duration: 0.45)) { shown = target }
         }
         .onAppear { shown = fraction }
+    }
+
+    /// Gradient from tail (12 o'clock) to head (leading end). The gradient starts a few
+    /// degrees before 12 so the round tail cap takes the tail colour, not the head's.
+    private var ring: some View {
+        Circle()
+            .trim(from: 0, to: shown)
+            .stroke(
+                AngularGradient(
+                    gradient: Gradient(colors: [tail, head]),
+                    center: .center,
+                    startAngle: .degrees(-8),
+                    endAngle: .degrees(max(360 * shown, 1))
+                ),
+                style: StrokeStyle(lineWidth: line, lineCap: .round)
+            )
+            .rotationEffect(.degrees(-90))
     }
 
     @ViewBuilder
@@ -457,24 +491,20 @@ struct DialView: View {
 
 // MARK: - Small pieces
 
+/// Solid shapes only (thin rings blur at this size). Done: gradient dot. Current: a wider
+/// gradient capsule, like a page indicator. Pending: faint dot.
 private struct SessionPip: View {
     enum Kind { case done, current, pending }
     let state: Kind
+    let colors: [Color]
 
     var body: some View {
-        let red = Theme.color(for: .focus)
-        ZStack {
-            switch state {
-            case .done:
-                Circle().fill(red)
-            case .current:
-                Circle().strokeBorder(red, lineWidth: 1.5)
-                Circle().fill(red).padding(2.5)
-            case .pending:
-                Circle().strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.2)
-            }
-        }
-        .frame(width: 9, height: 9)
+        Capsule()
+            .fill(state == .pending
+                  ? AnyShapeStyle(Color.primary.opacity(0.16))
+                  : AnyShapeStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)))
+            .opacity(state == .current ? 0.9 : 1)
+            .frame(width: state == .current ? 16 : 7, height: 7)
     }
 }
 

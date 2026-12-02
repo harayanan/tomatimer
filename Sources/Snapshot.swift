@@ -43,35 +43,35 @@ enum Snapshot {
         // Prompts
         engine.debugSet(phase: .shortBreak, state: .idle, fraction: 1, cycle: 2, today: 5)
         let breakPrompt = Prompt(
-            symbol: "leaf.fill", tint: Theme.color(for: .shortBreak),
+            symbol: "leaf.fill", tint: Theme.color(for: .shortBreak), colors: Theme.gradient(for: .shortBreak),
             eyebrow: "Focus complete · 5 today", title: "Take a 5-minute break",
             detail: "Stand up, drink water, look at something far away.", intention: nil,
             primary: PromptAction(title: "Start break") {}, secondary: PromptAction(title: "Focus 5 more min") {},
             links: [PromptAction(title: "Skip break") {}, PromptAction(title: "Close") {}], escape: {}
         )
         let backPrompt = Prompt(
-            symbol: "target", tint: Theme.color(for: .focus),
+            symbol: "target", tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
             eyebrow: "Break over", title: "Back to work", detail: nil,
             intention: .constant("Q3 board deck: market sizing"),
             primary: PromptAction(title: "Start focus") {}, secondary: PromptAction(title: "5 more minutes") {},
             links: [PromptAction(title: "Done for today") {}], escape: {}
         )
         let awayPrompt = Prompt(
-            symbol: "arrow.uturn.backward", tint: Theme.color(for: .focus),
+            symbol: "arrow.uturn.backward", tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
             eyebrow: "Welcome back", title: "No input for 17 min",
             detail: "Q3 board deck: market sizing · 11:42 left", intention: nil,
             primary: PromptAction(title: "I was working") {}, secondary: PromptAction(title: "Add back 17 min") {},
             links: [PromptAction(title: "Pause timer") {}, PromptAction(title: "Restart block") {}], escape: {}
         )
         let distractionPrompt = Prompt(
-            symbol: "scope", tint: Theme.color(for: .focus),
+            symbol: "scope", tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
             eyebrow: "Focus · 11:42 left", title: "You're in Slack",
             detail: "Working on: Q3 board deck: market sizing", intention: nil,
             primary: PromptAction(title: "Back to it") {}, secondary: PromptAction(title: "This is work") {},
             links: [PromptAction(title: "Pause timer") {}], escape: {}
         )
         let awayDonePrompt = Prompt(
-            symbol: "target", tint: Theme.color(for: .focus),
+            symbol: "target", tint: Theme.color(for: .focus), colors: Theme.gradient(for: .focus),
             eyebrow: "Block finished while you were away · 5 today", title: "Start the next block?",
             detail: "You were away 22 minutes.", intention: .constant("Q3 board deck: market sizing"),
             primary: PromptAction(title: "Start focus") {}, secondary: PromptAction(title: "Take the break") {},
@@ -208,7 +208,7 @@ enum Snapshot {
         button.appearance = NSAppearance(named: .aqua)
         let f = MenuBarGlyph.titleFont
         var log = "thickness=\(NSStatusBar.system.thickness) menuBarFont=\(NSFont.menuBarFont(ofSize: 0).pointSize)\n"
-        log += "font=\(f.fontName) size=\(f.pointSize) ascender=\(f.ascender) descender=\(f.descender) capHeight=\(f.capHeight) leading=\(f.leading) opticalOffset=\(MenuBarGlyph.opticalCentreOffset(f))\n"
+        log += "font=\(f.fontName) size=\(f.pointSize) ascender=\(f.ascender) descender=\(f.descender) capHeight=\(f.capHeight) leading=\(f.leading) opticalOffset=\(-Theme.opticalCentreOffset(f))\n"
         for (i, state) in [RunState.running, .paused].enumerated() {
             button.image = MenuBarGlyph.image(state: state, phase: .focus, fraction: 0.62, attention: false)
             button.attributedTitle = MenuBarGlyph.title(i == 0 ? "14:32" : "9:05", paused: state == .paused)

@@ -11,6 +11,8 @@ struct PromptAction {
 struct Prompt {
     var symbol: String
     var tint: Color
+    /// Gradient [head, tail] for the badge and primary button. Empty: flat `tint`.
+    var colors: [Color] = []
     var eyebrow: String
     var title: String
     var detail: String?
@@ -162,18 +164,15 @@ struct FullscreenBackdrop: View {
                 Color.black.opacity(0.35)
             }
             if let prompt {
-                // Faint dial motif behind the prompt
-                ZStack {
-                    Circle().stroke(prompt.tint.opacity(0.10), lineWidth: 26)
-                    ForEach(0..<60, id: \.self) { i in
-                        Capsule()
-                            .fill(Color.white.opacity(i % 5 == 0 ? 0.10 : 0.05))
-                            .frame(width: i % 5 == 0 ? 3 : 2, height: i % 5 == 0 ? 16 : 9)
-                            .offset(y: -300)
-                            .rotationEffect(.degrees(Double(i) * 6))
-                    }
-                }
-                .frame(width: 680, height: 680)
+                // Twilight: a soft glow and a faint gradient ring in the prompt's colours
+                let c = prompt.colors.isEmpty ? [prompt.tint, prompt.tint] : prompt.colors
+                RadialGradient(colors: [c[0].opacity(0.30), c[c.count - 1].opacity(0.10), .clear],
+                               center: .center, startRadius: 0, endRadius: 520)
+                Circle()
+                    .stroke(AngularGradient(gradient: Gradient(colors: [c[c.count - 1], c[0], c[c.count - 1]]), center: .center),
+                            lineWidth: 2)
+                    .opacity(0.22)
+                    .frame(width: 640, height: 640)
                 PromptBody(prompt: prompt, large: true)
                     .frame(maxWidth: 560)
                     .padding(40)
@@ -213,24 +212,31 @@ struct PromptBody: View {
     @State private var pulse = false
 
     private var badge: CGFloat { large ? 92 : 58 }
+    private var gradient: [Color] { prompt.colors.isEmpty ? [prompt.tint, prompt.tint] : prompt.colors }
 
     var body: some View {
         VStack(spacing: large ? 18 : 12) {
             ZStack {
                 Circle()
-                    .stroke(prompt.tint.opacity(0.5), lineWidth: 2)
+                    .stroke(LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
                     .frame(width: badge, height: badge)
                     .scaleEffect(pulse ? 1.45 : 1)
                     .opacity(pulse ? 0 : (PromptBody.animate ? 0.9 : 0))
                 Circle()
-                    .fill(prompt.tint.opacity(0.22))
+                    .fill(LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(
+                        Circle().strokeBorder(
+                            LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0)],
+                                           startPoint: .top, endPoint: .center),
+                            lineWidth: 1)
+                    )
                     .frame(width: badge, height: badge)
+                    .shadow(color: gradient[0].opacity(0.55), radius: large ? 24 : 12)
                 Image(systemName: prompt.symbol)
                     .font(.system(size: large ? 38 : 22, weight: .semibold))
-                    .foregroundStyle(prompt.tint)
+                    .foregroundStyle(Color.white)
             }
             .frame(width: badge * 1.5, height: badge * 1.3)
-
             Text(prompt.eyebrow.uppercased())
                 .font(.system(size: large ? 13 : 11, weight: .semibold))
                 .tracking(1.5)
@@ -268,7 +274,7 @@ struct PromptBody: View {
                         .buttonStyle(PillButtonStyle(tint: prompt.tint, prominent: false, large: large))
                 }
                 Button(prompt.primary.title, action: prompt.primary.action)
-                    .buttonStyle(PillButtonStyle(tint: prompt.tint, large: large))
+                    .buttonStyle(PillButtonStyle(tint: prompt.tint, colors: prompt.colors, large: large))
                     .keyboardShortcut(.defaultAction)
             }
             .disabled(!armed)
