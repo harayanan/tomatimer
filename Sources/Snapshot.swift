@@ -195,26 +195,30 @@ enum Snapshot {
         return rep.representation(using: .png, properties: [:])
     }
 
+    /// Renders the real status item button at 2x and logs the font metrics, so vertical
+    /// centring of the countdown can be measured against the glyph.
     private static func renderStatusItems(out: URL) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         guard let button = item.button else { return }
         button.imagePosition = .imageLeading
         button.appearance = NSAppearance(named: .aqua)
-        let thickness = NSStatusBar.system.thickness
-        var log = "thickness=\(thickness)\n"
-        for (i, offset) in [CGFloat(0.5), 0, -0.5, -1].enumerated() {
-            MenuBarGlyph.titleBaselineOffset = offset
-            button.image = MenuBarGlyph.image(state: .running, phase: .focus, fraction: 0.62, attention: false)
-            button.attributedTitle = MenuBarGlyph.title("14:32", paused: false)
+        let f = MenuBarGlyph.titleFont
+        var log = "thickness=\(NSStatusBar.system.thickness) menuBarFont=\(NSFont.menuBarFont(ofSize: 0).pointSize)\n"
+        log += "font=\(f.fontName) size=\(f.pointSize) ascender=\(f.ascender) descender=\(f.descender) capHeight=\(f.capHeight) leading=\(f.leading)\n"
+        for (i, state) in [RunState.running, .paused].enumerated() {
+            button.image = MenuBarGlyph.image(state: state, phase: .focus, fraction: 0.62, attention: false)
+            button.attributedTitle = MenuBarGlyph.title(i == 0 ? "14:32" : "9:05", paused: state == .paused)
             button.sizeToFit()
             button.layoutSubtreeIfNeeded()
-            log += "offset=\(offset) frame=\(button.frame) window=\(String(describing: button.window?.frame))\n"
-            if let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds) {
-                button.cacheDisplay(in: button.bounds, to: rep)
-                save(rep.representation(using: .png, properties: [:]), to: out.appendingPathComponent("statusitem-\(i).png"))
-            }
+            log += "\(state) button=\(button.frame)\n"
+            let b = button.bounds
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(b.width * 2), pixelsHigh: Int(b.height * 2),
+                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+            rep.size = b.size
+            button.cacheDisplay(in: b, to: rep)
+            save(rep.representation(using: .png, properties: [:]), to: out.appendingPathComponent("statusitem-\(i).png"))
         }
-        MenuBarGlyph.titleBaselineOffset = 0.5
         NSStatusBar.system.removeStatusItem(item)
         try? log.write(to: out.appendingPathComponent("statusitem.txt"), atomically: true, encoding: .utf8)
     }
