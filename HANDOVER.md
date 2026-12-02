@@ -1,7 +1,7 @@
 # Tomatimer — Handover
 
 ## Status
-v1.0.12+ released 2026-12-02: menu bar countdown centred on the icon (system menu bar font, cap-height offset from font metrics; measured 0.25 pt off on CI). Not yet tested on a Mac: distraction nudge, mini-timer drag/click, Esc and 1.2 s guard, call detection, focus restore, notched menu bar alignment.
+v1.0.15 released 2026-12-02: menu bar countdown centred on the icon (system menu bar font, cap-height offset from font metrics; measured 0.25 pt off on CI). Not yet tested on a Mac: distraction nudge, mini-timer drag/click, Esc and 1.2 s guard, call detection, focus restore, notched menu bar alignment.
 
 ## Session 2026-11-25
 - Agreed scope with the user: menu bar item (not notch), very visible prompts, help returning after distraction. App blocking deferred.
