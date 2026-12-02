@@ -30,4 +30,6 @@ macOS menu bar Pomodoro timer. Swift 5 mode, AppKit + SwiftUI, compiled with `sw
 - Ticks run only while a timer runs. Keep idle CPU at zero.
 - Prompts: Esc must always be the safe choice (`Prompt.escape`); buttons arm after 1.2 s.
 - Only the dial arc/knob animate; never put an implicit `.animation(value:)` on a container that holds the countdown Text.
+- Palette lives in `Theme` (Theme.swift): each phase has a [head, tail] gradient and an adaptive ink colour. Focus is violet #8B5CF6 → indigo #4F46E5. Use `Theme.gradient(for:)` for fills, `Theme.color(for:)` for text and glyphs.
+- Text centred against an icon or ring uses `Theme.opticalCentreOffset(font)` (cap-height centre onto the line-box centre), never hand-tuned offsets.
 - Planned: app blocking (extend DistractionMonitor with off / nudge / block levels).
