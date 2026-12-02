@@ -166,18 +166,23 @@ struct PopoverView: View {
                 Button("End session") { engine.endSession() }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.secondary)
+                    .capCentred(Self.footerFont)
                 Text("·")
                     .foregroundStyle(Color.secondary.opacity(0.6))
                     .padding(.horizontal, 6)
+                    .capCentred(Self.footerFont)
             }
             Text("\(engine.completedToday) today")
                 .monospacedDigit()
                 .foregroundStyle(Color.secondary)
                 .help("Focus blocks finished today")
+                .capCentred(Self.footerFont)
         }
-        .font(.system(size: 12))
+        .font(Font(Self.footerFont as CTFont))
         .frame(height: 16)
     }
+
+    private static let footerFont = NSFont.systemFont(ofSize: 12)
 
     private func pipState(_ i: Int) -> SessionPip.Kind {
         if i < engine.cyclePosition { return .done }
@@ -379,13 +384,13 @@ struct DialView: View {
 
                 ring.opacity(ringOpacity)
 
-                // Raised cap at the leading end, as on activity rings. Covers the 12 o'clock
-                // join when the ring is full.
-                if shown > 0.004 {
+                // Raised cap at the leading end, as on activity rings. Not shown when idle:
+                // the full ring has no leading end.
+                if shown > 0.004 && engine.state != .idle {
                     Circle()
                         .fill(head)
                         .frame(width: line, height: line)
-                        .shadow(color: Color.black.opacity(0.28), radius: 2, x: 0, y: 0)
+                        .shadow(color: Color.black.opacity(scheme == .dark ? 0.30 : 0.16), radius: 1.5, x: 0, y: 0)
                         .offset(y: -radius)
                         .rotationEffect(.degrees(360 * shown))
                         .opacity(ringOpacity)
@@ -395,7 +400,7 @@ struct DialView: View {
                 Text(engine.timeString)
                     .font(Font(Self.digitFont as CTFont))
                     .foregroundStyle(engine.state == .paused ? Color.secondary : Color.primary)
-                    .offset(y: Theme.opticalCentreOffset(Self.digitFont))
+                    .capCentred(Self.digitFont)
 
                 // Caption and "+5 min" below the digits
                 VStack(spacing: 8) {
@@ -420,21 +425,27 @@ struct DialView: View {
         .onAppear { shown = fraction }
     }
 
-    /// Gradient from tail (12 o'clock) to head (leading end). The gradient starts a few
-    /// degrees before 12 so the round tail cap takes the tail colour, not the head's.
+    /// Running or paused: gradient from tail (12 o'clock) to head (leading end), starting a
+    /// few degrees before 12 so the round tail cap takes the tail colour. Idle (full ring, no
+    /// leading end): a diagonal gradient, so there is no colour seam at 12 o'clock.
     private var ring: some View {
         Circle()
             .trim(from: 0, to: shown)
-            .stroke(
-                AngularGradient(
-                    gradient: Gradient(colors: [tail, head]),
-                    center: .center,
-                    startAngle: .degrees(-8),
-                    endAngle: .degrees(max(360 * shown, 1))
-                ),
-                style: StrokeStyle(lineWidth: line, lineCap: .round)
-            )
+            .stroke(ringStyle, style: StrokeStyle(lineWidth: line, lineCap: .round))
             .rotationEffect(.degrees(-90))
+    }
+
+    private var ringStyle: AnyShapeStyle {
+        if engine.state == .idle {
+            // Drawn before the -90 degree rotation: top-trailing ends up top-leading.
+            return AnyShapeStyle(LinearGradient(colors: [head, tail], startPoint: .topTrailing, endPoint: .bottomLeading))
+        }
+        return AnyShapeStyle(AngularGradient(
+            gradient: Gradient(colors: [tail, head]),
+            center: .center,
+            startAngle: .degrees(-8),
+            endAngle: .degrees(max(360 * shown, 1))
+        ))
     }
 
     @ViewBuilder

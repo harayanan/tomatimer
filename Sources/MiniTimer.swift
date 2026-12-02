@@ -182,7 +182,8 @@ struct MiniTimerView: View {
         }
         .padding(.horizontal, 10)
         .frame(width: MiniTimerController.size.width, height: MiniTimerController.size.height)
-        .background(VisualEffect(material: .hudWindow, blending: .behindWindow))
+        .background(VisualEffect(material: .hudWindow, blending: .behindWindow,
+                                    cornerRadius: MiniTimerController.size.height / 2))
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
     }

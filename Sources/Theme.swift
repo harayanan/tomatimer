@@ -58,22 +58,46 @@ enum Theme {
     }
 }
 
-/// Blur backdrop for SwiftUI content hosted in AppKit windows.
+extension View {
+    /// Aligns this text's cap-height centre (digits, capitals) with the centre of its
+    /// neighbours in an HStack or ZStack, using the font's metrics.
+    func capCentred(_ font: NSFont) -> some View {
+        alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] - font.capHeight / 2 }
+    }
+}
+
+/// Blur backdrop for SwiftUI content hosted in AppKit windows. With `cornerRadius`, the
+/// blur itself is shaped with `maskImage` (the AppKit way), since a SwiftUI clip does not
+/// reliably clip an NSVisualEffectView.
 struct VisualEffect: NSViewRepresentable {
     var material: NSVisualEffectView.Material
     var blending: NSVisualEffectView.BlendingMode = .behindWindow
+    var cornerRadius: CGFloat? = nil
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
-        v.material = material
-        v.blendingMode = blending
         v.state = .active
+        updateNSView(v, context: context)
         return v
     }
 
     func updateNSView(_ v: NSVisualEffectView, context: Context) {
         v.material = material
         v.blendingMode = blending
+        v.maskImage = cornerRadius.map { Self.roundedMask(radius: $0) }
+    }
+
+    /// Stretchable rounded-rect mask: corners keep their radius at any size.
+    static func roundedMask(radius: CGFloat) -> NSImage {
+        let edge = radius * 2 + 1
+        let img = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        img.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        img.resizingMode = .stretch
+        return img
     }
 }
 

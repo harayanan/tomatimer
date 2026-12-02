@@ -190,7 +190,7 @@ struct CardView: View {
             .frame(width: 420)
             .padding(.vertical, 28)
             .padding(.horizontal, 24)
-            .background(VisualEffect(material: .hudWindow))
+            .background(VisualEffect(material: .hudWindow, cornerRadius: 16))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
