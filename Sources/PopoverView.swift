@@ -43,6 +43,7 @@ struct PopoverView: View {
         .padding(.top, 16)
         .padding(.bottom, 16)
         .frame(width: 300)
+        .tint(Theme.color(for: .focus))   // toggles, menus and focus rings in the brand violet
     }
 
     private var timerPanel: some View {
