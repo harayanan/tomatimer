@@ -1,7 +1,7 @@
 # Tomatimer — Handover
 
 ## Status
-v1.0.11 released 2026-11-30: round 3 plus the pause fix (1.0.9 reset the timer on a pause within 5 s of a start). Not yet tested on a Mac: distraction nudge, mini-timer drag/click, Esc and 1.2 s guard, call detection, focus restore.
+v1.0.12+ released 2026-12-02: menu bar countdown centred on the icon (system menu bar font, cap-height offset from font metrics; measured 0.25 pt off on CI). Not yet tested on a Mac: distraction nudge, mini-timer drag/click, Esc and 1.2 s guard, call detection, focus restore, notched menu bar alignment.
 
 ## Session 2026-11-25
 - Agreed scope with the user: menu bar item (not notch), very visible prompts, help returning after distraction. App blocking deferred.
