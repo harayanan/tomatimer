@@ -186,10 +186,16 @@ enum MenuBarGlyph {
 
     /// Countdown text. Padded to five characters with a figure space (digit-wide) so the
     /// item keeps its width from 10:00 to 9:59 and the icons beside it don't shift.
-    /// Uses the menu bar's own font size and no baseline offset, so the button centres the
-    /// text the same way it does for every other menu bar item.
+    /// Uses the menu bar's own font size. The button centres the text's line box (ascender to
+    /// descender), which puts digits (no descenders) above the icon's centre. The baseline
+    /// offset moves the cap-height centre onto the line-box centre, so digits and icon share
+    /// one axis. Derived from the font's metrics, so it holds for any menu bar font size.
     static var titleFont: NSFont {
         NSFont.monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+    }
+
+    static func opticalCentreOffset(_ font: NSFont) -> CGFloat {
+        -((font.ascender + font.descender) / 2 - font.capHeight / 2)
     }
 
     static func title(_ text: String, paused: Bool) -> NSAttributedString {
@@ -197,6 +203,7 @@ enum MenuBarGlyph {
         while padded.count < 5 { padded += "\u{2007}" }
         return NSAttributedString(string: " " + padded, attributes: [
             .font: titleFont,
+            .baselineOffset: opticalCentreOffset(titleFont),
             .foregroundColor: paused ? NSColor.secondaryLabelColor : NSColor.labelColor,
         ])
     }

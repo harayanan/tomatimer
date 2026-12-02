@@ -204,7 +204,7 @@ enum Snapshot {
         button.appearance = NSAppearance(named: .aqua)
         let f = MenuBarGlyph.titleFont
         var log = "thickness=\(NSStatusBar.system.thickness) menuBarFont=\(NSFont.menuBarFont(ofSize: 0).pointSize)\n"
-        log += "font=\(f.fontName) size=\(f.pointSize) ascender=\(f.ascender) descender=\(f.descender) capHeight=\(f.capHeight) leading=\(f.leading)\n"
+        log += "font=\(f.fontName) size=\(f.pointSize) ascender=\(f.ascender) descender=\(f.descender) capHeight=\(f.capHeight) leading=\(f.leading) opticalOffset=\(MenuBarGlyph.opticalCentreOffset(f))\n"
         for (i, state) in [RunState.running, .paused].enumerated() {
             button.image = MenuBarGlyph.image(state: state, phase: .focus, fraction: 0.62, attention: false)
             button.attributedTitle = MenuBarGlyph.title(i == 0 ? "14:32" : "9:05", paused: state == .paused)
