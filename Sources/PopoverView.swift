@@ -49,7 +49,7 @@ struct PopoverView: View {
     private var timerPanel: some View {
         VStack(spacing: 0) {
             DialView(engine: engine, tint: tint, colors: dialColors)
-                .frame(width: 200, height: 200)
+                .frame(width: 214, height: 214)
                 .background(glow)
                 .padding(.bottom, 18)
             intentionField
@@ -375,7 +375,10 @@ struct DialView: View {
             let capHeight = Self.digitFont.capHeight
             ZStack {
                 // Track
+                // Track. Every ring is inset by half the line width, so its centreline sits at
+                // `radius` (the same radius the cap uses) and the stroke stays inside the frame.
                 Circle()
+                    .inset(by: line / 2)
                     .stroke(tail.opacity(scheme == .dark ? 0.22 : 0.12), lineWidth: line)
 
                 // Bloom under the ring (stronger in dark mode)
@@ -431,6 +434,7 @@ struct DialView: View {
     /// leading end): a diagonal gradient, so there is no colour seam at 12 o'clock.
     private var ring: some View {
         Circle()
+            .inset(by: line / 2)
             .trim(from: 0, to: shown)
             .stroke(ringStyle, style: StrokeStyle(lineWidth: line, lineCap: .round))
             .rotationEffect(.degrees(-90))
