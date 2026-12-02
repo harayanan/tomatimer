@@ -20,6 +20,9 @@ enum Snapshot {
             save(menuBarStrip(appearance: appearance), to: out.appendingPathComponent("menubar-\(name).png"))
         }
 
+        // Real status item button at several title offsets, to check vertical centring.
+        renderStatusItems(out: out)
+
         // Popover states
         let states: [(String, Phase, RunState, Double, Int, Bool)] = [
             ("running", .focus, .running, 0.62, 2, false),
@@ -190,6 +193,30 @@ enum Snapshot {
             NSGraphicsContext.restoreGraphicsState()
         }
         return rep.representation(using: .png, properties: [:])
+    }
+
+    private static func renderStatusItems(out: URL) {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        guard let button = item.button else { return }
+        button.imagePosition = .imageLeading
+        button.appearance = NSAppearance(named: .aqua)
+        let thickness = NSStatusBar.system.thickness
+        var log = "thickness=\(thickness)\n"
+        for (i, offset) in [CGFloat(0.5), 0, -0.5, -1].enumerated() {
+            MenuBarGlyph.titleBaselineOffset = offset
+            button.image = MenuBarGlyph.image(state: .running, phase: .focus, fraction: 0.62, attention: false)
+            button.attributedTitle = MenuBarGlyph.title("14:32", paused: false)
+            button.sizeToFit()
+            button.layoutSubtreeIfNeeded()
+            log += "offset=\(offset) frame=\(button.frame) window=\(String(describing: button.window?.frame))\n"
+            if let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds) {
+                button.cacheDisplay(in: button.bounds, to: rep)
+                save(rep.representation(using: .png, properties: [:]), to: out.appendingPathComponent("statusitem-\(i).png"))
+            }
+        }
+        MenuBarGlyph.titleBaselineOffset = 0.5
+        NSStatusBar.system.removeStatusItem(item)
+        try? log.write(to: out.appendingPathComponent("statusitem.txt"), atomically: true, encoding: .utf8)
     }
 
     private static func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {

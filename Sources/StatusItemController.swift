@@ -186,13 +186,16 @@ enum MenuBarGlyph {
 
     /// Countdown text. Padded to five characters with a figure space (digit-wide) so the
     /// item keeps its width from 10:00 to 9:59 and the icons beside it don't shift.
+    /// Vertical nudge for the countdown inside the status item button.
+    static var titleBaselineOffset: CGFloat = 0.5
+
     static func title(_ text: String, paused: Bool) -> NSAttributedString {
         var padded = text
         while padded.count < 5 { padded += "\u{2007}" }
         return NSAttributedString(string: " " + padded, attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
             .foregroundColor: paused ? NSColor.secondaryLabelColor : NSColor.labelColor,
-            .baselineOffset: 0.5,
+            .baselineOffset: titleBaselineOffset,
         ])
     }
 
