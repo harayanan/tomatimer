@@ -443,9 +443,12 @@ def check_status_item_x(paths):
     for p in paths:
         alpha = np.asarray(Image.open(p).convert("RGBA")).astype(float)[..., 3]
         cl = column_clusters(alpha > 40, 3)
-        lefts.append(cl[1][0] / S)
+        # first digit's ink centre: tabular digits are centred in equal cells, so this is the
+        # first cell's centre whatever the digit (ink left edges differ: "1" is narrow)
+        first = column_clusters(alpha[:, cl[1][0]:] > 40, 1)[0]
+        lefts.append((cl[1][0] + (first[0] + first[1] + 1) / 2) / S)
         report.append(f"info status item {os.path.basename(p)}: glyph-to-digits gap {(cl[1][0] - cl[0][1] - 1) / S:.1f} pt")
-    check("status item digits start x (14:32 vs 9:05)", lefts[1], lefts[0])
+    check("status item first digit cell x (14:32 vs 9:05)", lefts[1], lefts[0])
 
 
 def check_mini_x(paths):

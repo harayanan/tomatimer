@@ -132,7 +132,8 @@ enum Snapshot {
     /// handles different controls; the reviewer picks whichever is faithful.
     private static func render<V: View>(_ view: V, appearance: NSAppearance.Name, name: String, out: URL) {
         let scheme: ColorScheme = appearance == .darkAqua ? .dark : .light
-        let themed = view.environment(\.colorScheme, scheme)
+        // CI screens are 1x; lay out with Retina rounding (half points), as on the user's Mac.
+        let themed = view.environment(\.colorScheme, scheme).environment(\.displayScale, 2)
 
         let renderer = ImageRenderer(content: themed)
         renderer.scale = 2
@@ -208,7 +209,13 @@ enum Snapshot {
         button.alignment = .left
         button.appearance = NSAppearance(named: .aqua)
         let f = MenuBarGlyph.titleFont
-        var log = "thickness=\(NSStatusBar.system.thickness) menuBarFont=\(NSFont.menuBarFont(ofSize: 0).pointSize)\n"
+        var log = "screenScale=\(NSScreen.main?.backingScaleFactor ?? 0)\n"
+        for (label, control) in [("switch.mini", { let s = NSSwitch(); s.controlSize = .mini; return s as NSControl }()),
+                                 ("stepper.small", { let s = NSStepper(); s.controlSize = .small; return s as NSControl }())] {
+            let i = control.alignmentRectInsets
+            log += "\(label) fitting=\(control.fittingSize) alignmentInsets=(t \(i.top) l \(i.left) b \(i.bottom) r \(i.right))\n"
+        }
+        log += "thickness=\(NSStatusBar.system.thickness) menuBarFont=\(NSFont.menuBarFont(ofSize: 0).pointSize)\n"
         log += "font=\(f.fontName) size=\(f.pointSize) ascender=\(f.ascender) descender=\(f.descender) capHeight=\(f.capHeight) leading=\(f.leading) opticalOffset=\(-Theme.opticalCentreOffset(f))\n"
         for (i, state) in [RunState.running, .paused].enumerated() {
             button.image = MenuBarGlyph.image(state: state, phase: .focus, fraction: 0.62, attention: false)

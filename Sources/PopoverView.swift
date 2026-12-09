@@ -22,10 +22,14 @@ struct PopoverView: View {
 
     /// Dial gradient [head, tail]; grey while paused.
     private var dialColors: [Color] {
-        engine.state == .paused ? [Color.secondary.opacity(0.6), Color.secondary.opacity(0.35)] : Theme.gradient(for: engine.phase)
+        engine.state == .paused ? Self.pausedColors : Theme.gradient(for: engine.phase)
     }
 
     @Environment(\.colorScheme) private var scheme
+
+    /// Opaque head: the cap is drawn over the ring's end, and two translucent greys would
+    /// show a darker lens where they overlap.
+    private static let pausedColors = [Color(nsColor: .systemGray), Color(nsColor: .systemGray).opacity(0.5)]
 
     var body: some View {
         VStack(spacing: 0) {
