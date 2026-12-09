@@ -123,6 +123,19 @@ enum Snapshot {
             }
         }
 
+        // Diagnostic: the mini pill with a plain fill instead of the blur, to tell edge artefacts
+        // of NSVisualEffectView apart from the SwiftUI shapes.
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)] {
+            let view = ZStack {
+                (appearance == .darkAqua ? Color(white: 0.22) : Color(white: 0.86))
+                Capsule().fill(Color.primary.opacity(0.06))
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .frame(width: MiniTimerController.size.width, height: MiniTimerController.size.height)
+            }
+            .frame(width: 120, height: 46)
+            render(view, appearance: appearance, name: "diag-mini-plain-\(mode)", out: out)
+        }
+
         print("snapshots written to \(outDir)")
     }
 

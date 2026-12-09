@@ -100,7 +100,14 @@ final class ShapedEffectView: NSVisualEffectView {
 
     override func layout() {
         super.layout()
-        guard let r = cornerRadius, bounds.width > 0, bounds.height > 0 else { maskImage = nil; return }
+        guard let r = cornerRadius, bounds.width > 0, bounds.height > 0 else {
+            maskImage = nil; layer?.masksToBounds = false; return
+        }
+        // The layer clip also covers what the material draws outside the mask (its edge line).
+        wantsLayer = true
+        layer?.cornerRadius = min(r, bounds.height / 2, bounds.width / 2)
+        layer?.cornerCurve = cornerStyle == .continuous ? .continuous : .circular
+        layer?.masksToBounds = true
         let style = cornerStyle
         maskImage = NSImage(size: bounds.size, flipped: false) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
