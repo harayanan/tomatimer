@@ -90,13 +90,7 @@ enum Snapshot {
             let card = ZStack {
                 LinearGradient(colors: [Color(red: 0.35, green: 0.45, blue: 0.62), Color(red: 0.62, green: 0.48, blue: 0.55)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                PromptBody(prompt: prompt, large: false)
-                    .frame(width: 420)
-                    .padding(.vertical, 28)
-                    .padding(.horizontal, 24)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 0.12).opacity(0.92)))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+                CardView(prompt: prompt)             // the real card, not a copy of its layout
             }
             .frame(width: 760, height: 480)
             render(card, appearance: .darkAqua, name: name, out: out)

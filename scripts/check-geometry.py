@@ -332,7 +332,9 @@ def check_mini(path, tag):
     pill_cols = np.where(d[h // 2] > 5)[0]
     left_gap = (glyph[0] - pill_cols[0]) / S
     right_gap = (pill_cols[-1] + 1 - (cl[-1][1] + 1)) / S
-    check(f"{tag} content centred in pill (left vs right margin)", left_gap, right_gap, 1.0)
+    # 2 pt: margins are measured to ink, and a digit's ink sits up to ~1 pt inside its
+    # tabular cell depending on the digit ("5" vs "0"). An unbalanced layout shows as 5+ pt.
+    check(f"{tag} content centred in pill (left vs right margin)", left_gap, right_gap, 2.0)
     digits = strong[:, cl[1][0]:]
     rows = np.where(digits.any(axis=1))[0]
     check(f"{tag} countdown vs pill", (py0 + 2 + (rows[0] + rows[-1] + 1) / 2) / S, pill_c)
