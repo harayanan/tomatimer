@@ -205,6 +205,7 @@ enum Snapshot {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         guard let button = item.button else { return }
         button.imagePosition = .imageLeading
+        button.alignment = .left
         button.appearance = NSAppearance(named: .aqua)
         let f = MenuBarGlyph.titleFont
         var log = "thickness=\(NSStatusBar.system.thickness) menuBarFont=\(NSFont.menuBarFont(ofSize: 0).pointSize)\n"

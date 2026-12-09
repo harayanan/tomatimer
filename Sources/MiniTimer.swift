@@ -180,11 +180,13 @@ struct MiniTimerView: View {
                 .monospacedDigit()
                 .foregroundStyle(engine.state == .running ? Color.primary : Color.secondary)
                 .capCentred(Self.digitFont)
+                // Fixed to the width of "00:00" so the glyph does not move when a digit drops off.
+                .frame(width: Self.digitsWidth, alignment: .leading)
         }
         .padding(.horizontal, 10)
         .frame(width: MiniTimerController.size.width, height: MiniTimerController.size.height)
         .background(VisualEffect(material: .hudWindow, blending: .behindWindow,
-                                    cornerRadius: MiniTimerController.size.height / 2))
+                                    cornerRadius: MiniTimerController.size.height / 2, cornerStyle: .circular))
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
     }
@@ -195,6 +197,9 @@ struct MiniTimerView: View {
         guard let rounded = base.fontDescriptor.withDesign(.rounded) else { return base }
         return NSFont(descriptor: rounded, size: 13) ?? base
     }()
+
+    private static let digitsWidth: CGFloat =
+        ceil(NSAttributedString(string: "00:00", attributes: [.font: digitFont]).size().width)
 
     private var glyph: some View {
         let img = MenuBarGlyph.image(state: engine.state, phase: engine.phase,

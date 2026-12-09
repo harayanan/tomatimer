@@ -212,6 +212,7 @@ struct PromptBody: View {
     @State private var pulse = false
 
     private var badge: CGFloat { large ? 92 : 58 }
+    private var linkFont: NSFont { NSFont.systemFont(ofSize: large ? 15 : 12.5) }
     private var gradient: [Color] { prompt.colors.isEmpty ? [prompt.tint, prompt.tint] : prompt.colors }
 
     var body: some View {
@@ -232,11 +233,11 @@ struct PromptBody: View {
                     )
                     .frame(width: badge, height: badge)
                     .shadow(color: gradient[0].opacity(0.55), radius: large ? 24 : 12)
-                Image(systemName: prompt.symbol)
-                    .font(.system(size: large ? 38 : 22, weight: .semibold))
+                CentredSymbol(name: prompt.symbol, size: large ? 38 : 22)
                     .foregroundStyle(Color.white)
             }
-            .frame(width: badge * 1.5, height: badge * 1.3)
+            .frame(width: badge, height: badge)          // shadow and pulse draw outside; the frame is the circle
+            .padding(.bottom, large ? 10 : 6)            // same step as above the buttons
             Text(prompt.eyebrow.uppercased())
                 .font(.system(size: large ? 13 : 11, weight: .semibold))
                 .tracking(1.5)
@@ -284,14 +285,17 @@ struct PromptBody: View {
                 HStack(spacing: 10) {
                     ForEach(prompt.links.indices, id: \.self) { i in
                         if i > 0 {
-                            Text("·").foregroundStyle(Color.white.opacity(0.4))
+                            Circle()                     // drawn dot on the cap-height centre line
+                                .fill(Color.white.opacity(0.4))
+                                .frame(width: large ? 4 : 3, height: large ? 4 : 3)
                         }
                         Button(prompt.links[i].title, action: prompt.links[i].action)
                             .buttonStyle(.plain)
                             .foregroundStyle(Color.white.opacity(0.7))
+                            .capCentred(linkFont)
                     }
                 }
-                .font(.system(size: large ? 15 : 12.5))
+                .font(Font(linkFont as CTFont))
                 .disabled(!armed)
                 .padding(.top, 2)
             }

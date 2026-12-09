@@ -22,7 +22,7 @@ struct PopoverView: View {
 
     /// Dial gradient [head, tail]; grey while paused.
     private var dialColors: [Color] {
-        engine.state == .paused ? [Color.secondary.opacity(0.75), Color.secondary.opacity(0.45)] : Theme.gradient(for: engine.phase)
+        engine.state == .paused ? [Color.secondary.opacity(0.6), Color.secondary.opacity(0.35)] : Theme.gradient(for: engine.phase)
     }
 
     @Environment(\.colorScheme) private var scheme
@@ -82,7 +82,7 @@ struct PopoverView: View {
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { showSettings.toggle() }
             } label: {
-                Image(systemName: showSettings ? "xmark" : "slider.horizontal.3")
+                CentredSymbol(name: showSettings ? "xmark" : "slider.horizontal.3", size: 12)
             }
             .buttonStyle(CircleIconButtonStyle(size: 26))
             .help(showSettings ? "Close settings" : "Settings")
@@ -135,14 +135,14 @@ struct PopoverView: View {
 
     private var controls: some View {
         HStack(spacing: 16) {
-            Button { engine.reset() } label: { Image(systemName: "arrow.counterclockwise") }
+            Button { engine.reset() } label: { CentredSymbol(name: "arrow.counterclockwise", size: 13) }
                 .buttonStyle(CircleIconButtonStyle())
                 .help("Reset this block")
             Button(primaryTitle) { engine.toggle() }
                 .buttonStyle(PillButtonStyle(tint: Theme.color(for: engine.phase),
                                              colors: Theme.gradient(for: engine.phase), minWidth: 128))
                 .help("Start or pause from anywhere with ⌃⌥P")
-            Button { engine.skip() } label: { Image(systemName: "forward.end.fill") }
+            Button { engine.skip() } label: { CentredSymbol(name: "forward.end.fill", size: 13) }
                 .buttonStyle(CircleIconButtonStyle())
                 .help("Skip to next phase")
         }
@@ -175,10 +175,10 @@ struct PopoverView: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.secondary)
                     .capCentred(Self.footerFont)
-                Text("·")
-                    .foregroundStyle(Color.secondary.opacity(0.6))
-                    .padding(.horizontal, 6)
-                    .capCentred(Self.footerFont)
+                Circle()                    // a drawn dot sits on the cap-height centre line; "·" sits lower
+                    .fill(Color.secondary.opacity(0.6))
+                    .frame(width: 3, height: 3)
+                    .padding(.horizontal, 7)
             }
             Text("\(engine.completedToday) today")
                 .monospacedDigit()
@@ -247,12 +247,13 @@ struct PopoverView: View {
 
     private func stepperRow(_ label: String, value: Binding<Int>, range: ClosedRange<Int>, step: Int, unit: String) -> some View {
         HStack(spacing: 8) {
-            Text(label).font(.system(size: 12))
+            Text(label).font(Font(SettingsPanelFont.row as CTFont)).capCentred(SettingsPanelFont.row)
             Spacer()
             Text("\(value.wrappedValue) \(unit)")
-                .font(.system(size: 12))
+                .font(Font(SettingsPanelFont.row as CTFont))
                 .monospacedDigit()
                 .foregroundStyle(Color.secondary)
+                .capCentred(SettingsPanelFont.row)
             Stepper("", value: value, in: range, step: step)
                 .labelsHidden()
                 .controlSize(.small)
@@ -263,6 +264,10 @@ struct PopoverView: View {
     private func toggleRow(_ label: String, isOn: Binding<Bool>) -> some View {
         SettingsToggleRow(label: label, isOn: isOn)
     }
+}
+
+enum SettingsPanelFont {
+    static let row = NSFont.systemFont(ofSize: 12)
 }
 
 // MARK: - Distraction list
@@ -287,18 +292,22 @@ private struct DistractionSettings: View {
                         if let icon = AppCatalog.icon(for: id) {
                             Image(nsImage: icon).resizable().frame(width: 16, height: 16)
                         } else {
+                            // App icons fill ~13 of 16 pt (the 824/1024 macOS icon grid); match that.
                             Image(systemName: "app.dashed")
-                                .font(.system(size: 12))
+                                .resizable()
+                                .scaledToFit()
                                 .foregroundStyle(Color.secondary)
+                                .frame(width: 13, height: 13)
                                 .frame(width: 16, height: 16)
                         }
-                        Text(AppCatalog.name(for: id)).font(.system(size: 12))
+                        Text(AppCatalog.name(for: id))
+                            .font(Font(SettingsPanelFont.row as CTFont))
+                            .capCentred(SettingsPanelFont.row)
                         Spacer()
                         Button {
                             settings.distractingApps.removeAll { $0 == id }
                         } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.system(size: 12))
+                            CentredSymbol(name: "minus.circle.fill", size: 12, weight: .regular)
                                 .foregroundStyle(Color.secondary)
                         }
                         .buttonStyle(.plain)
@@ -328,10 +337,20 @@ private struct DistractionSettings: View {
                         }
                     }
                 } label: {
-                    Label("Add app", systemImage: "plus")
-                        .font(.system(size: 12))
+                    // Same columns as the app rows above: 16 pt icon slot, 8 pt gap, name.
+                    HStack(spacing: 8) {
+                        CentredSymbol(name: "plus", size: 12)
+                            .frame(width: 16, height: 16)
+                        Text("Add app")
+                            .font(Font(SettingsPanelFont.row as CTFont))
+                            .capCentred(SettingsPanelFont.row)
+                    }
+                    .foregroundStyle(.tint)
+                    .contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
                 Spacer()
             }
@@ -537,7 +556,7 @@ private struct SettingsToggleRow: View {
 
     var body: some View {
         HStack {
-            Text(label).font(.system(size: 12))
+            Text(label).font(Font(SettingsPanelFont.row as CTFont)).capCentred(SettingsPanelFont.row)
             Spacer()
             Toggle("", isOn: $isOn)
                 .labelsHidden()

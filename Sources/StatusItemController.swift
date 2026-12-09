@@ -25,6 +25,9 @@ final class StatusItemController: NSObject {
             button.action = #selector(handleClick)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.imagePosition = .imageLeading
+            // Flush-left title: the padded width stays fixed and the digits start at the same x
+            // whatever their count (a centred title moves, since trailing spaces are not centred).
+            button.alignment = .left
         }
 
         popover.behavior = .transient
@@ -198,7 +201,7 @@ enum MenuBarGlyph {
     static func title(_ text: String, paused: Bool) -> NSAttributedString {
         var padded = text
         while padded.count < 5 { padded += "\u{2007}" }
-        return NSAttributedString(string: " " + padded, attributes: [
+        return NSAttributedString(string: padded, attributes: [
             .font: titleFont,
             .baselineOffset: -Theme.opticalCentreOffset(titleFont),
             .foregroundColor: paused ? NSColor.secondaryLabelColor : NSColor.labelColor,

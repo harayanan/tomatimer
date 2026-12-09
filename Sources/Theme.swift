@@ -73,31 +73,115 @@ struct VisualEffect: NSViewRepresentable {
     var material: NSVisualEffectView.Material
     var blending: NSVisualEffectView.BlendingMode = .behindWindow
     var cornerRadius: CGFloat? = nil
+    /// Match the SwiftUI shape drawn over it: RoundedRectangle defaults to .continuous,
+    /// Capsule to .circular. A mismatch shows as seam dots where the curves differ.
+    var cornerStyle: RoundedCornerStyle = .continuous
 
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let v = NSVisualEffectView()
+    func makeNSView(context: Context) -> ShapedEffectView {
+        let v = ShapedEffectView()
         v.state = .active
         updateNSView(v, context: context)
         return v
     }
 
-    func updateNSView(_ v: NSVisualEffectView, context: Context) {
+    func updateNSView(_ v: ShapedEffectView, context: Context) {
         v.material = material
         v.blendingMode = blending
-        v.maskImage = cornerRadius.map { Self.roundedMask(radius: $0) }
+        v.cornerRadius = cornerRadius
+        v.cornerStyle = cornerStyle
     }
+}
 
-    /// Stretchable rounded-rect mask: corners keep their radius at any size.
-    static func roundedMask(radius: CGFloat) -> NSImage {
-        let edge = radius * 2 + 1
-        let img = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+/// Visual effect view masked to a rounded rect drawn at its exact size on every layout,
+/// with the same path SwiftUI uses for the clip and border above it.
+final class ShapedEffectView: NSVisualEffectView {
+    var cornerRadius: CGFloat? { didSet { if oldValue != cornerRadius { needsLayout = true } } }
+    var cornerStyle: RoundedCornerStyle = .continuous { didSet { needsLayout = true } }
+
+    override func layout() {
+        super.layout()
+        guard let r = cornerRadius, bounds.width > 0, bounds.height > 0 else { maskImage = nil; return }
+        let style = cornerStyle
+        maskImage = NSImage(size: bounds.size, flipped: false) { rect in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.addPath(RoundedRectangle(cornerRadius: r, style: style).path(in: rect).cgPath)
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.fillPath()
             return true
         }
-        img.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        img.resizingMode = .stretch
-        return img
+    }
+}
+
+/// SF Symbol centred on its ink, for symbols shown alone (in a circle button or badge).
+/// A symbol's image box is built for sitting on a text baseline, so its ink is not always
+/// centred in the box (slider.horizontal.3 and forward.end.fill sit about 0.7 pt low).
+/// Draws the AppKit symbol image and offsets it by its ink, measured once from a rasterised copy.
+struct CentredSymbol: View {
+    let name: String
+    let size: CGFloat
+    var weight: NSFont.Weight = .semibold
+
+    var body: some View {
+        if let m = Self.measure(name, size, weight) {
+            Image(nsImage: m.image)
+                .renderingMode(.template)
+                .offset(x: m.offset.width, y: m.offset.height)
+        } else {
+            Image(systemName: name).font(.system(size: size, weight: Font.Weight(weight)))
+        }
+    }
+
+    private struct Measured { let image: NSImage; let offset: CGSize }
+    @MainActor private static var cache: [String: Measured] = [:]
+
+    @MainActor private static func measure(_ name: String, _ size: CGFloat, _ weight: NSFont.Weight) -> Measured? {
+        let key = "\(name)|\(size)|\(weight.rawValue)"
+        if let m = cache[key] { return m }
+        let config = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
+        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return nil }
+        img.isTemplate = true
+        var offset = CGSize.zero
+        let scale: CGFloat = 4
+        let w = Int(ceil(img.size.width * scale)), h = Int(ceil(img.size.height * scale))
+        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
+                                      samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+            rep.size = img.size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            img.draw(in: NSRect(origin: .zero, size: img.size))
+            NSGraphicsContext.restoreGraphicsState()
+            var minX = w, maxX = -1, minY = h, maxY = -1
+            for y in 0..<h {
+                for x in 0..<w where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
+                    minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                }
+            }
+            if maxX >= 0 {   // bitmap rows run top-down, like SwiftUI
+                let inkX = CGFloat(minX + maxX + 1) / 2 / scale, inkY = CGFloat(minY + maxY + 1) / 2 / scale
+                offset = CGSize(width: img.size.width / 2 - inkX, height: img.size.height / 2 - inkY)
+            }
+        }
+        let m = Measured(image: img, offset: offset)
+        cache[key] = m
+        return m
+    }
+}
+
+extension Font.Weight {
+    init(_ w: NSFont.Weight) {
+        switch w {
+        case .ultraLight: self = .ultraLight
+        case .thin: self = .thin
+        case .light: self = .light
+        case .medium: self = .medium
+        case .semibold: self = .semibold
+        case .bold: self = .bold
+        case .heavy: self = .heavy
+        case .black: self = .black
+        default: self = .regular
+        }
     }
 }
 
@@ -114,13 +198,15 @@ struct PillButtonStyle: ButtonStyle {
     private var fill: [Color] { colors.isEmpty ? [tint, tint] : colors }
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: large ? 17 : 13, weight: .semibold))
+        let font = NSFont.systemFont(ofSize: large ? 17 : 13, weight: .semibold)
+        return configuration.label
+            .font(Font(font as CTFont))
             .lineLimit(1)
             .foregroundStyle(prominent ? Color.white : Color.primary)
+            .capCentred(font)
             .padding(.horizontal, large ? 28 : 20)
             .frame(minWidth: minWidth)
-            .padding(.vertical, large ? 12 : 8)
+            .frame(height: large ? 44 : 34)     // small matches the 34 pt circle buttons beside it
             .background {
                 if prominent {
                     Capsule().fill(LinearGradient(colors: fill, startPoint: .topLeading, endPoint: .bottomTrailing))

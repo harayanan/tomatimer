@@ -14,7 +14,11 @@ intent. Every comparison is in points, with tolerance TOL:
             circle buttons equidistant from it.
   footer    session pips centre = "today" text cap-height centre.
   primary   button label cap-height centre = pill centre.
-  mini      floating timer glyph and countdown centred in the pill.
+  mini      floating timer glyph and countdown centred in the pill; glyph x fixed across times.
+  icons     circle-button symbols centred on their circles (ink centre).
+  settings  every row's label cap-height centre = its control's centre.
+  prompts   cards and overlays: badge on the content axis, pill labels centred, link
+            separators on the link text's cap-height centre, overlay content centred in the ring.
   menubar   status item glyph and countdown centred on the bar's centre line.
 
 Text centres use the baseline (the most common glyph bottom) minus capHeight/2, which is how
@@ -196,6 +200,13 @@ def shape_centre(img, y0, y1, x, ref):
     return (y0 + (e[0] + e[1] + 1) / 2) / S
 
 
+def ink_centre_y(img, y0, y1, x0, x1, ref):
+    """Vertical centre (pt) of the strongest ink (an icon glyph) inside a button's box."""
+    d = dist(img[y0:y1, x0:x1], ref)
+    rows = np.where((d > d.max() * 0.6).any(axis=1))[0]
+    return (y0 + (rows[0] + rows[-1] + 1) / 2) / S
+
+
 def check_popover(path, tag):
     img = load(path)
     cx, cy = check_dial(img, tag)
@@ -207,6 +218,7 @@ def check_popover(path, tag):
     bx0, bx1 = (POPOVER_W - 20 - 26) * S, (POPOVER_W - 20) * S
     ref = img[y0:y1, bx0 - 8 * S:bx0 - 4 * S].reshape(-1, 3).mean(axis=0)   # panel just left of the button
     btn_c = shape_centre(img, y0, y1, bx0 + 0.2 * (bx1 - bx0), ref)
+    check(f"{tag} settings icon vs circle", ink_centre_y(img, y0, y1, bx0, bx1, ref), btn_c)
     d = dist(img[y0:y1, :W // 2], img[y0:y1, 2:16].reshape(-1, 3).mean(axis=0))
     text = d > d.max() / 2
     check(f"{tag} header label vs button", text_cap_centre(text, y0, 12), btn_c)
@@ -247,6 +259,8 @@ def check_popover(path, tag):
     centres = []
     for a, b in parts:
         centres.append(shape_centre(img, cy0, cy1, a + (b - a) * 0.2, ref))
+    for name, (a0, b0), c in [("reset", parts[0], centres[0]), ("skip", parts[2], centres[2])]:
+        check(f"{tag} {name} icon vs circle", ink_centre_y(img, cy0, cy1, a0, b0, ref), c)
     check(f"{tag} reset vs primary", centres[0], centres[1])
     check(f"{tag} skip vs primary", centres[2], centres[1])
     mids = [(a + b + 1) / 2 / S for a, b in parts]
@@ -301,6 +315,153 @@ def check_mini(path, tag):
     check(f"{tag} countdown vs pill", (py0 + 2 + (rows[0] + rows[-1] + 1) / 2) / S, pill_c)
 
 
+# --- settings --------------------------------------------------------------------------------
+
+def check_settings(path, tag):
+    """Each row: label cap-height centre = centre of the control at the row's right end."""
+    img = load(path)
+    h, W, _ = img.shape
+    lx0, lx1 = 30 * S, 160 * S                 # label column
+    cx0, cx1 = 250 * S, 279 * S                # stepper / switch / remove button column
+    y = (DIAL_TOP - 4) * S
+    rows = 0
+    while y < h - 30 * S:
+        ref = img[y, 22 * S]
+        d = dist(img[y, lx0:lx1], ref)
+        if d.max() < 60:
+            y += 1; continue
+        y0 = y
+        while y < h and dist(img[y, lx0:lx1], img[y, 22 * S]).max() >= 60:
+            y += 1
+        y1 = y
+        wy0, wy1 = y0 - 8 * S, y1 + 8 * S
+        refw = img[wy0:wy1, 22 * S].mean(axis=0)
+        dl = dist(img[wy0:wy1, lx0:lx1], refw)
+        dc = dist(img[wy0:wy1, cx0:cx1], refw)
+        if dc.max() < 25:                     # no control on this row ("Add app", "Quit")
+            continue
+        crow = np.where((dc > 25).any(axis=1))[0]
+        ctrl_c = (wy0 + (crow[0] + crow[-1] + 1) / 2) / S
+        label = text_cap_centre(dl > dl.max() / 2, wy0, 12)
+        check(f"{tag} row at {y0 / S:.0f} pt: label vs control", label, ctrl_c)
+        rows += 1
+    if rows < 8:
+        failures.append(f"{tag}: found {rows} rows with controls, expected at least 8")
+
+
+# --- prompts (cards and full-screen overlays) ---------------------------------------------------
+
+def sat(img):
+    return img.max(axis=-1) - img.min(axis=-1)
+
+
+def check_prompt(path, tag, card):
+    img = load(path)
+    h, w, _ = img.shape
+    lum = img.mean(axis=-1)
+    if card:
+        dark = lum < 60
+        cols = np.where(dark.sum(axis=0) > 100)[0]; rws = np.where(dark.sum(axis=1) > 100)[0]
+        ax, top, bottom = (cols[0] + cols[-1] + 1) / 2, rws[0], rws[-1] + 1
+    else:
+        ax, top, bottom = w / 2, 0, h
+    # badge: the first strongly saturated blob from the top of the content
+    vio = sat(img) > 90
+    vio[:top] = False; vio[bottom:] = False
+    if card:
+        vio[:, :cols[0]] = False; vio[:, cols[-1] + 1:] = False
+    vr = np.where(vio.any(axis=1))[0]
+    b0 = vr[0]; b1 = b0
+    while b1 < h and vio[b1].any():
+        b1 += 1
+    bc = np.where(vio[b0:b1].any(axis=0))[0]
+    check(f"{tag} badge centre x", (bc[0] + bc[-1] + 1) / 2 / S, ax / S)
+    check(f"{tag} badge diameter = height", (bc[-1] - bc[0] + 1) / S, (b1 - b0) / S, 1.0)
+    # primary pill: next saturated band below the badge
+    # primary pill: the next saturated band at least 20 pt tall (skips the violet eyebrow text)
+    y = b1
+    while True:
+        nxt = [r for r in vr if r > y]
+        if not nxt:
+            failures.append(f"{tag}: primary pill not found"); return
+        p0 = nxt[0]; p1 = p0
+        while p1 < h and vio[p1].any():
+            p1 += 1
+        if p1 - p0 >= 20 * S:
+            break
+        y = p1
+    pcols = np.where(vio[p0:p1].any(axis=0))[0]
+    pill_c = (p0 + p1) / 2 / S
+    label = img[p0 + 3 * S:p1 - 3 * S, pcols[0] + 10 * S:pcols[-1] - 10 * S].min(axis=-1) > 235
+    check(f"{tag} primary label vs pill", text_cap_centre(label, p0 + 3 * S, 17 if not card else 13), pill_c)
+    # secondary pill, left of the primary on the same row: neutral fill, light label
+    left = img[p0 - 4 * S:p1 + 4 * S, :pcols[0] - 4 * S]
+    bright = left.min(axis=-1) > 200
+    if bright.any():
+        lc = column_clusters(bright, 30 * S)
+        a0, a1 = lc[-1]
+        lab = bright[:, a0:a1 + 1]
+        check(f"{tag} secondary label vs primary pill", text_cap_centre(lab, p0 - 4 * S, 17 if not card else 13), pill_c)
+    # links row: last text row; dots are small square blobs
+    region_top = p1 + 6 * S
+    lx = int(ax - 200 * S)                       # stay inside the ring / card, away from its edge
+    sub = img[region_top:min(bottom - (6 * S if card else 0), region_top + 60 * S), lx:int(ax + 200 * S)]
+    ref = np.median(sub.reshape(-1, 3), axis=0)
+    d = dist(sub, ref)
+    ink = d > 60
+    rws = np.where(ink.any(axis=1))[0]
+    if len(rws) == 0:
+        return
+    # take the first text row band below the pills
+    l0 = rws[0]; l1 = l0
+    while l1 < len(ink) and ink[l1].any():
+        l1 += 1
+    band = d[max(l0 - 4, 0):l1 + 4]
+    y0 = region_top + max(l0 - 4, 0)
+    strong = band > 60
+    cl = column_clusters(strong, 2)
+    dots = [c for c in cl if (c[1] - c[0] + 1) <= 5 * S]
+    words = [c for c in cl if (c[1] - c[0] + 1) > 5 * S]
+    for a0, a1 in dots:
+        drows = np.where((band[:, a0:a1 + 1] > band[:, a0:a1 + 1].max() / 2).any(axis=1))[0]
+        if len(drows) > 5 * S:
+            continue                          # an "i" or "l" stem, not a dot
+        dot_c = (y0 + (drows[0] + drows[-1] + 1) / 2) / S
+        mask = np.zeros_like(strong)
+        for c0, c1 in words:
+            mask[:, c0:c1 + 1] = strong[:, c0:c1 + 1]
+        check(f"{tag} link separator vs text", dot_c, text_cap_centre(mask, y0, 15 if not card else 12.5))
+    if not card:
+        # content sits in the middle of the ring: ink above vs below the ring centre
+        content = np.where((dist(img[:, lx:int(ax + 200 * S)], img[h // 2, 40]) > 60).any(axis=1))[0]
+        content = content[(content > b0 - 2) & (content < y0 + len(band))]
+        check(f"{tag} content centre vs ring centre", (b0 + content[-1] + 1) / 2 / S, h / 2 / S, 2.0)
+
+
+def check_status_item_x(paths):
+    lefts = []
+    for p in paths:
+        alpha = np.asarray(Image.open(p).convert("RGBA")).astype(float)[..., 3]
+        cl = column_clusters(alpha > 40, 3)
+        lefts.append(cl[1][0] / S)
+        report.append(f"info status item {os.path.basename(p)}: glyph-to-digits gap {(cl[1][0] - cl[0][1] - 1) / S:.1f} pt")
+    check("status item digits start x (14:32 vs 9:05)", lefts[1], lefts[0])
+
+
+def check_mini_x(paths):
+    xs = []
+    for p in paths:
+        img = load(p)
+        s_ = sat(img)
+        cols = np.where((s_ > 60).any(axis=0))[0]
+        if len(cols):
+            xs.append((cols[0] / S, p))
+    if xs:
+        base = xs[0][0]
+        for x, p in xs[1:]:
+            check(f"mini glyph x {os.path.basename(p)}", x, base)
+
+
 # --- menu bar ---------------------------------------------------------------------------------
 
 def check_status_item(path, tag, thickness=22):
@@ -330,6 +491,23 @@ def main():
             p = os.path.join(d, f"mini-{state}-{scheme}@appkit.png")
             if os.path.exists(p):
                 check_mini(p, f"mini {state} {scheme}")
+    for scheme in ["light", "dark"]:
+        p = os.path.join(d, f"popover-settings-{scheme}@appkit.png")
+        if os.path.exists(p):
+            check_settings(p, f"settings {scheme}")
+    for name in ["card-away", "card-distraction"]:
+        p = os.path.join(d, f"{name}@appkit.png")
+        if os.path.exists(p):
+            check_prompt(p, name, card=True)
+    for name in ["overlay-break", "overlay-back", "overlay-awaydone"]:
+        p = os.path.join(d, f"{name}@appkit.png")
+        if os.path.exists(p):
+            check_prompt(p, name, card=False)
+    minis = [os.path.join(d, f"mini-{st}-dark@appkit.png") for st in ["running", "paused", "break", "attention"]]
+    check_mini_x([p for p in minis if os.path.exists(p)])
+    sis = [os.path.join(d, f"statusitem-{i}.png") for i in range(2)]
+    if all(os.path.exists(p) for p in sis):
+        check_status_item_x(sis)
     for i in range(2):
         p = os.path.join(d, f"statusitem-{i}.png")
         if os.path.exists(p):
