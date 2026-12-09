@@ -46,6 +46,7 @@ Purple redesign plus measured alignment pass on `polish/v3` (2026-12-09), awaiti
   - Dial band on light teal and grey caps: antialiasing.
 
 ## Next steps
+- On the Mac, check settings switch rows: on the 1x CI screen the switch body measures about 0.75 pt off its label. An alignment-inset correction did not measurably help, so it was reverted.
 - User to test round 3 on the Mac: distraction nudge, mini-timer drag/click, Esc/Return guard, call detection, focus restore.
 - App blocking: extend DistractionMonitor with a per-app level (off / nudge / block → `NSRunningApplication.hide()`).
 - Not picked this round: 7-day history log, intention in the menu bar.
