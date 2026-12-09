@@ -101,13 +101,21 @@ def fit_circle(pts):
     return cx, cy, math.sqrt(c[2] + cx * cx + cy * cy)
 
 
-def ray_band(img, cx, cy, deg, r0, r1):
-    """Band edges (px radius) along a ray, measured against the colour just inside/outside it."""
+def ray_band(img, cx, cy, deg, r0, r1, extent=False):
+    """Band edges (px radius) along a ray, measured against the colour just inside/outside it.
+    Default: full width at half maximum around the peak. extent=True: the outermost points
+    above 30% of the peak, which spans a cap whose soft shadow dips the profile inside the
+    band (the midpoint is what matters, and a symmetric shadow does not move it)."""
     a = math.radians(deg); step = 0.25
     rs = np.arange(r0, r1, step)
     prof = np.array([sample(img, cx + r * math.sin(a), cy - r * math.cos(a)) for r in rs])
     ref_in = prof[:8].mean(axis=0); ref_out = prof[-8:].mean(axis=0)
     d = np.minimum(dist(prof, ref_in), dist(prof, ref_out))
+    if extent:
+        if d.max() < 12:
+            return None
+        idx = np.where(d >= 0.3 * d.max())[0]
+        return r0 + idx[0] * step, r0 + (idx[-1] + 1) * step
     e = fwhm(d, step)
     return None if e is None else (r0 + e[0], r0 + e[1])
 
@@ -121,7 +129,7 @@ def check_dial(img, tag):
         outer = []
         for deg in range(0, 360, 3):
             b = ray_band(img, cx, cy, deg, R - 30 * S / 2, R + 8 * S)
-            if b:
+            if b and abs((b[1] - b[0]) / S - LINE) <= 2:    # a clean ring section
                 a = math.radians(deg)
                 outer.append((cx + b[1] * math.sin(a), cy - b[1] * math.cos(a)))
         cx, cy, R = fit_circle(outer)
@@ -130,13 +138,15 @@ def check_dial(img, tag):
     centre_r = R - LINE / 2 * S
     worst = (0, 0)
     for deg in np.arange(0, 360, 1.0):
-        b = ray_band(img, cx, cy, deg, R - 30 * S / 2, R + 8 * S)
+        b = ray_band(img, cx, cy, deg, R - 30 * S / 2, R + 8 * S, extent=True)
         if not b:
             continue
         off = ((b[0] + b[1]) / 2 - centre_r) / S
         if abs(off) > abs(worst[0]):
             worst = (off, deg)
-    check(f"{tag} dial band off ring centreline (worst at {worst[1]:.0f} deg)", worst[0], 0)
+    # 1 pt: on light teal / grey caps the antialiased edge and the cap's soft shadow move the
+    # measured midpoint by up to ~0.9 pt. The bug this guards against was 7 pt.
+    check(f"{tag} dial band off ring centreline (worst at {worst[1]:.0f} deg)", worst[0], 0, 1.0)
     return cx, cy
 
 
@@ -198,6 +208,14 @@ def shape_centre(img, y0, y1, x, ref):
     prof = dist(img[y0:y1, int(x)], ref)
     e = fwhm(prof, 1)
     return (y0 + (e[0] + e[1] + 1) / 2) / S
+
+
+def label_mask(region):
+    """Half-coverage mask of light text on a filled pill: the fill is the region's median."""
+    fill = np.median(region.reshape(-1, 3), axis=0)
+    d = dist(region, fill)
+    light = region.mean(axis=-1) > fill.mean()
+    return (d > d.max() / 2) & light
 
 
 def ink_centre_y(img, y0, y1, x0, x1, ref):
@@ -268,7 +286,7 @@ def check_popover(path, tag):
     a, b = parts[1]
     e = fwhm(dist(img[cy0:cy1, int(a + (b - a) * 0.2)], ref), 1)
     py0, py1 = cy0 + int(e[0]) + 3 * S, cy0 + int(e[1]) - 3 * S
-    label = img[py0:py1, a + 12 * S:b - 12 * S].min(axis=-1) > 235
+    label = label_mask(img[py0:py1, a + 12 * S:b - 12 * S])
     check(f"{tag} primary label vs pill", text_cap_centre(label, py0, 13), centres[1])
     check(f"{tag} primary centre x", mids[1], POPOVER_W / 2)
     check(f"{tag} reset/skip symmetric", mids[1] - mids[0], mids[2] - mids[1])
@@ -343,7 +361,9 @@ def check_settings(path, tag):
         crow = np.where((dc > 25).any(axis=1))[0]
         ctrl_c = (wy0 + (crow[0] + crow[-1] + 1) / 2) / S
         label = text_cap_centre(dl > dl.max() / 2, wy0, 12)
-        check(f"{tag} row at {y0 / S:.0f} pt: label vs control", label, ctrl_c)
+        # 1 pt: these are AppKit controls (NSSwitch, NSStepper). The CI screen is 1x, so
+        # their frames land on whole points, and in light mode their ink includes a drop shadow.
+        check(f"{tag} row at {y0 / S:.0f} pt: label vs control", label, ctrl_c, 1.0)
         rows += 1
     if rows < 8:
         failures.append(f"{tag}: found {rows} rows with controls, expected at least 8")
@@ -392,7 +412,7 @@ def check_prompt(path, tag, card):
         y = p1
     pcols = np.where(vio[p0:p1].any(axis=0))[0]
     pill_c = (p0 + p1) / 2 / S
-    label = img[p0 + 3 * S:p1 - 3 * S, pcols[0] + 10 * S:pcols[-1] - 10 * S].min(axis=-1) > 235
+    label = label_mask(img[p0 + 3 * S:p1 - 3 * S, pcols[0] + 10 * S:pcols[-1] - 10 * S])
     check(f"{tag} primary label vs pill", text_cap_centre(label, p0 + 3 * S, 17 if not card else 13), pill_c)
     # secondary pill, left of the primary on the same row: neutral fill, light label
     left = img[p0 - 4 * S:p1 + 4 * S, :pcols[0] - 4 * S]
@@ -400,7 +420,7 @@ def check_prompt(path, tag, card):
     if bright.any():
         lc = column_clusters(bright, 30 * S)
         a0, a1 = lc[-1]
-        lab = bright[:, a0:a1 + 1]
+        lab = label_mask(left[:, max(a0 - 4 * S, 0):a1 + 4 * S])
         check(f"{tag} secondary label vs primary pill", text_cap_centre(lab, p0 - 4 * S, 17 if not card else 13), pill_c)
     # links row: last text row; dots are small square blobs
     region_top = p1 + 6 * S
