@@ -1,7 +1,7 @@
 # Tomatimer — Handover
 
 ## Status
-Purple redesign on `polish/v3` (2026-12-02), awaiting the user's go to release. Live: v1.0.15. Not yet tested on a Mac: distraction nudge, mini-timer drag/click, Esc and 1.2 s guard, call detection, focus restore, notched menu bar alignment.
+Purple redesign plus measured alignment pass on `polish/v3` (2026-12-09), awaiting the user's go to release. Live: v1.0.15. Not yet tested on a Mac: distraction nudge, mini-timer drag/click, Esc and 1.2 s guard, call detection, focus restore, notched menu bar alignment.
 
 ## Session 2026-11-25
 - Agreed scope with the user: menu bar item (not notch), very visible prompts, help returning after distraction. App blocking deferred.
@@ -25,9 +25,29 @@ Purple redesign on `polish/v3` (2026-12-02), awaiting the user's go to release. 
 - Built on `polish/v3`: menu bar fixed width + amber shapes + 3 pulses; solid tomato idle glyph; safe Esc, 1.2 s input guard, focus restore, call detection (CoreAudio/CoreMediaIO) on prompts; focus extension; quick pause after an accidental start closes the session (no reminders) but keeps the time (1.0.9 reset the timer; fixed in 1.0.11); reminder hold while idle, 60-min idle/sleep session end, midnight reset; distracting-apps nudge (DistractionMonitor.swift); floating mini-timer (MiniTimer.swift); flatter panel styling, +5 min chip, settings replace the timer view.
 - Verified by CI compile + snapshots only. Not yet run on a Mac.
 
+## Session 2026-12-09 (measured visual QA)
+- User asked why review missed a dial cap 7 pt inside the ring. Cause: no reviewer ran on the redesign, earlier checks used 1x screenshots and eyeballing, and nothing measured geometric relationships.
+- Fixed: ring and cap share one centreline (`Circle().inset(by: line/2)`).
+- Added `scripts/check-geometry.py`, run in CI after the snapshots. It fails the build on misalignment over 0.5 pt and covers 202 measurements: dial, digits, header, field, controls, pill labels, footer, mini timer, menu bar, settings rows, cards, overlays.
+- An independent reviewer agent (renders and code only, measuring) found 12 more issues. Fixed:
+  - header, field, settings and app-list text not cap-centred
+  - two SF Symbols low in their circles (new `CentredSymbol` centres on ink)
+  - prompt badge frame 1.5×/1.3× (now the circle)
+  - "·" separators (now drawn dots)
+  - pill height 32 vs 34 circles
+  - mini glyph moving at 9:59 (fixed-width digits)
+  - menu bar title now flush left
+  - effect views masked at exact size with the same path as the clip
+  - lighter, opaque paused dial head
+- Snapshots lay out with `displayScale 2`, because the CI screen is 1x.
+- Known capture artefact: hairlines at capsule tangents and seam dots in `@appkit` renders. `diag-mini-plain-*` shows the same capsule clean in ImageRenderer.
+- Documented 1 pt tolerances:
+  - AppKit control rows: whole-point frames on the 1x CI screen.
+  - Dial band on light teal and grey caps: antialiasing.
+
 ## Next steps
 - User to test round 3 on the Mac: distraction nudge, mini-timer drag/click, Esc/Return guard, call detection, focus restore.
 - App blocking: extend DistractionMonitor with a per-app level (off / nudge / block → `NSRunningApplication.hide()`).
 - Not picked this round: 7-day history log, intention in the menu bar.
 
-Last reviewed: 2026-11-30
+Last reviewed: 2026-12-09
