@@ -133,12 +133,13 @@ struct CentredSymbol: View {
             Image(nsImage: m.image)
                 .renderingMode(.template)
                 .offset(x: m.offset.width, y: m.offset.height)
+                .frame(width: m.ink.width, height: m.ink.height)   // lay out by the ink, not the image box
         } else {
             Image(systemName: name).font(.system(size: size, weight: Font.Weight(weight)))
         }
     }
 
-    private struct Measured { let image: NSImage; let offset: CGSize }
+    private struct Measured { let image: NSImage; let offset: CGSize; let ink: CGSize }
     @MainActor private static var cache: [String: Measured] = [:]
 
     @MainActor private static func measure(_ name: String, _ size: CGFloat, _ weight: NSFont.Weight) -> Measured? {
@@ -149,6 +150,7 @@ struct CentredSymbol: View {
             .withSymbolConfiguration(config) else { return nil }
         img.isTemplate = true
         var offset = CGSize.zero
+        var ink = img.size
         let scale: CGFloat = 4
         let w = Int(ceil(img.size.width * scale)), h = Int(ceil(img.size.height * scale))
         if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
@@ -168,9 +170,10 @@ struct CentredSymbol: View {
             if maxX >= 0 {   // bitmap rows run top-down, like SwiftUI
                 let inkX = CGFloat(minX + maxX + 1) / 2 / scale, inkY = CGFloat(minY + maxY + 1) / 2 / scale
                 offset = CGSize(width: img.size.width / 2 - inkX, height: img.size.height / 2 - inkY)
+                ink = CGSize(width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale)
             }
         }
-        let m = Measured(image: img, offset: offset)
+        let m = Measured(image: img, offset: offset, ink: ink)
         cache[key] = m
         return m
     }

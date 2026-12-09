@@ -188,7 +188,10 @@ struct CardView: View {
     var body: some View {
         PromptBody(prompt: prompt, large: false)
             .frame(width: 420)
-            .padding(.vertical, 28)
+            .padding(.top, 28)
+            // The last row is text: measure the bottom margin from its baseline, like the top
+            // margin is measured from the badge edge.
+            .padding(.bottom, prompt.links.isEmpty ? 28 : 28 - PromptBody.lineDescent(PromptBody.linkFont(large: false)))
             .padding(.horizontal, 24)
             .background(VisualEffect(material: .hudWindow, cornerRadius: 16))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -212,7 +215,12 @@ struct PromptBody: View {
     @State private var pulse = false
 
     private var badge: CGFloat { large ? 92 : 58 }
-    private var linkFont: NSFont { NSFont.systemFont(ofSize: large ? 15 : 12.5) }
+    private var linkFont: NSFont { Self.linkFont(large: large) }
+    static func linkFont(large: Bool) -> NSFont { NSFont.systemFont(ofSize: large ? 15 : 12.5) }
+    /// Space a single line of text takes below its baseline (line height minus ascender).
+    static func lineDescent(_ font: NSFont) -> CGFloat {
+        NSLayoutManager().defaultLineHeight(for: font) - font.ascender
+    }
     private var gradient: [Color] { prompt.colors.isEmpty ? [prompt.tint, prompt.tint] : prompt.colors }
 
     var body: some View {
@@ -241,6 +249,7 @@ struct PromptBody: View {
             Text(prompt.eyebrow.uppercased())
                 .font(.system(size: large ? 13 : 11, weight: .semibold))
                 .tracking(1.5)
+                .padding(.leading, 1.5)                  // tracking also trails the last letter; balance it
                 .foregroundStyle(prompt.tint)
 
             Text(prompt.title)

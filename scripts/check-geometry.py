@@ -16,9 +16,10 @@ intent. Every comparison is in points, with tolerance TOL:
   primary   button label cap-height centre = pill centre.
   mini      floating timer glyph and countdown centred in the pill; glyph x fixed across times.
   icons     circle-button symbols centred on their circles (ink centre).
-  settings  every row's label cap-height centre = its control's centre.
+  settings  every row's label cap-height centre = its control's centre; controls share a right edge.
   prompts   cards and overlays: badge on the content axis, pill labels centred, link
-            separators on the link text's cap-height centre, overlay content centred in the ring.
+            separators on the link text's cap-height centre, eyebrow on the axis, overlay
+            content centred in the ring, card margins equal (badge edge vs last baseline).
   menubar   status item glyph and countdown centred on the bar's centre line.
 
 Text centres use the baseline (the most common glyph bottom) minus capHeight/2, which is how
@@ -328,6 +329,10 @@ def check_mini(path, tag):
     glyph = cl[0]
     rows = np.where(strong[:, glyph[0]:glyph[1] + 1].any(axis=1))[0]
     check(f"{tag} glyph vs pill", (py0 + 2 + (rows[0] + rows[-1] + 1) / 2) / S, pill_c)
+    pill_cols = np.where(d[h // 2] > 5)[0]
+    left_gap = (glyph[0] - pill_cols[0]) / S
+    right_gap = (pill_cols[-1] + 1 - (cl[-1][1] + 1)) / S
+    check(f"{tag} content centred in pill (left vs right margin)", left_gap, right_gap, 1.0)
     digits = strong[:, cl[1][0]:]
     rows = np.where(digits.any(axis=1))[0]
     check(f"{tag} countdown vs pill", (py0 + 2 + (rows[0] + rows[-1] + 1) / 2) / S, pill_c)
@@ -343,6 +348,7 @@ def check_settings(path, tag):
     cx0, cx1 = 250 * S, 279 * S                # stepper / switch / remove button column
     y = (DIAL_TOP - 4) * S
     rows = 0
+    right_edges = []
     while y < h - 30 * S:
         ref = img[y, 22 * S]
         d = dist(img[y, lx0:lx1], ref)
@@ -359,6 +365,8 @@ def check_settings(path, tag):
         if dc.max() < 25:                     # no control on this row ("Add app", "Quit")
             continue
         crow = np.where((dc > 25).any(axis=1))[0]
+        ccols = np.where((dc > 25).any(axis=0))[0]
+        right_edges.append(((cx0 + ccols[-1] + 1) / S, y0 / S))
         ctrl_c = (wy0 + (crow[0] + crow[-1] + 1) / 2) / S
         label = text_cap_centre(dl > dl.max() / 2, wy0, 12)
         # 1 pt: these are AppKit controls (NSSwitch, NSStepper). The CI screen is 1x, so
@@ -367,6 +375,10 @@ def check_settings(path, tag):
         rows += 1
     if rows < 8:
         failures.append(f"{tag}: found {rows} rows with controls, expected at least 8")
+    edge = max(e for e, _ in right_edges)
+    for e, yy in right_edges:
+        # 1 pt: light-mode steppers draw a shadow 1 pt past their body
+        check(f"{tag} row at {yy:.0f} pt: control right edge", e, edge, 1.0)
 
 
 # --- prompts (cards and full-screen overlays) ---------------------------------------------------
@@ -398,6 +410,15 @@ def check_prompt(path, tag, card):
     check(f"{tag} badge centre x", (bc[0] + bc[-1] + 1) / 2 / S, ax / S)
     check(f"{tag} badge diameter = height", (bc[-1] - bc[0] + 1) / S, (b1 - b0) / S, 1.0)
     # primary pill: next saturated band below the badge
+    # eyebrow: first saturated band below the badge shorter than 20 pt; its ink on the axis
+    eb = [r for r in vr if r > b1 + 2 * S]
+    if eb:
+        e0 = e1 = eb[0]
+        while e1 < h and vio[e1].any():
+            e1 += 1
+        if e1 - e0 < 20 * S:
+            ec = np.where(vio[e0:e1].any(axis=0))[0]
+            check(f"{tag} eyebrow centre x", (ec[0] + ec[-1] + 1) / 2 / S, ax / S)
     # primary pill: the next saturated band at least 20 pt tall (skips the violet eyebrow text)
     y = b1
     while True:
@@ -451,6 +472,13 @@ def check_prompt(path, tag, card):
         for c0, c1 in words:
             mask[:, c0:c1 + 1] = strong[:, c0:c1 + 1]
         check(f"{tag} link separator vs text", dot_c, text_cap_centre(mask, y0, 15 if not card else 12.5))
+    if card and len(words):
+        mask = np.zeros_like(strong)
+        for c0, c1 in words:
+            mask[:, c0:c1 + 1] = strong[:, c0:c1 + 1]
+        baseline = text_cap_centre(mask, y0, 0)          # size 0: returns the baseline itself
+        check(f"{tag} card margin: badge top vs last baseline to bottom",
+              (bottom - baseline * S) / S, (b0 - top) / S, 1.0)
     if not card:
         # content sits in the middle of the ring: ink above vs below the ring centre
         content = np.where((dist(img[:, lx:int(ax + 200 * S)], img[h // 2, 40]) > 60).any(axis=1))[0]

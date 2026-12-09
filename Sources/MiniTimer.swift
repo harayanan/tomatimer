@@ -180,8 +180,9 @@ struct MiniTimerView: View {
                 .monospacedDigit()
                 .foregroundStyle(engine.state == .running ? Color.primary : Color.secondary)
                 .capCentred(Self.digitFont)
-                // Fixed to the width of "00:00" so the glyph does not move when a digit drops off.
-                .frame(width: Self.digitsWidth, alignment: .leading)
+                // Fixed to the width of "00:00" so the glyph does not move when a digit drops off;
+                // right-aligned like a clock, so minutes and seconds keep their places too.
+                .frame(width: Self.digitsWidth, alignment: .trailing)
         }
         .padding(.horizontal, 10)
         .frame(width: MiniTimerController.size.width, height: MiniTimerController.size.height)
@@ -199,7 +200,7 @@ struct MiniTimerView: View {
     }()
 
     private static let digitsWidth: CGFloat =
-        ceil(NSAttributedString(string: "00:00", attributes: [.font: digitFont]).size().width)
+        NSAttributedString(string: "00:00", attributes: [.font: digitFont]).size().width
 
     private var glyph: some View {
         let img = MenuBarGlyph.image(state: engine.state, phase: engine.phase,

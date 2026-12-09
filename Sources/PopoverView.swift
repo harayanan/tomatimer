@@ -29,7 +29,7 @@ struct PopoverView: View {
 
     /// Opaque head: the cap is drawn over the ring's end, and two translucent greys would
     /// show a darker lens where they overlap.
-    private static let pausedColors = [Color(nsColor: .systemGray), Color(nsColor: .systemGray).opacity(0.5)]
+    private static let pausedColors = [Color(nsColor: .systemGray), Color(nsColor: .systemGray)]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -409,7 +409,7 @@ struct DialView: View {
                 // `radius` (the same radius the cap uses) and the stroke stays inside the frame.
                 Circle()
                     .inset(by: line / 2)
-                    .stroke(tail.opacity(scheme == .dark ? 0.22 : 0.12), lineWidth: line)
+                    .stroke(tail.opacity(scheme == .dark ? 0.22 : 0.18), lineWidth: line)
 
                 // Bloom under the ring (stronger in dark mode)
                 ring
@@ -558,6 +558,15 @@ private struct SettingsToggleRow: View {
     let label: String
     @Binding var isOn: Bool
 
+    /// The mini switch's frame is taller than its visible body (AppKit alignment insets:
+    /// 1 pt at the bottom), so centring the frame leaves the body high. This moves the row's
+    /// centre line to the body's centre.
+    @MainActor static let switchBodyOffset: CGFloat = {
+        let s = NSSwitch(); s.controlSize = .mini
+        let i = s.alignmentRectInsets
+        return (i.top - i.bottom) / 2
+    }()
+
     var body: some View {
         HStack {
             Text(label).font(Font(SettingsPanelFont.row as CTFont)).capCentred(SettingsPanelFont.row)
@@ -566,6 +575,7 @@ private struct SettingsToggleRow: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.mini)
+                .alignmentGuide(VerticalAlignment.center) { $0.height / 2 + Self.switchBodyOffset }
         }
         .frame(height: 24)
     }
