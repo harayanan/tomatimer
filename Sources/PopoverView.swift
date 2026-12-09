@@ -75,8 +75,9 @@ struct PopoverView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Text(showSettings ? "Settings" : phaseLabel)
-                .font(.system(size: 12, weight: .semibold))
+                .font(Font(Self.headerFont as CTFont))
                 .foregroundStyle(showSettings ? Color.primary : tint)
+                .capCentred(Self.headerFont)
             Spacer()
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { showSettings.toggle() }
@@ -87,6 +88,8 @@ struct PopoverView: View {
             .help(showSettings ? "Close settings" : "Settings")
         }
     }
+
+    private static let headerFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
 
     private var phaseLabel: String {
         switch engine.phase {
@@ -107,11 +110,13 @@ struct PopoverView: View {
                 .foregroundStyle(Color.secondary)
             TextField("What are you working on?", text: $engine.intention)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(Font(Self.fieldFont as CTFont))
                 .onSubmit {
                     if engine.state != .running { engine.start() }
                 }
+                .capCentred(Self.fieldFont)
         }
+        .frame(height: 17)          // the text field's line height; the cap-centred row sits in its middle
         .padding(.vertical, 9)
         .padding(.horizontal, 12)
         .background(
@@ -123,6 +128,8 @@ struct PopoverView: View {
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         )
     }
+
+    private static let fieldFont = NSFont.systemFont(ofSize: 13)
 
     // MARK: Controls
 

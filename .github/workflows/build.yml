@@ -38,6 +38,14 @@ jobs:
           path: build/snapshots
           if-no-files-found: ignore
 
+      # Measures the 2x renders (ring, cap, text centres, button rows) and fails the build
+      # on any misalignment over 0.5 pt. See scripts/check-geometry.py.
+      - name: Check UI geometry
+        run: |
+          python3 -m venv /tmp/geo
+          /tmp/geo/bin/pip -q install numpy pillow
+          /tmp/geo/bin/python scripts/check-geometry.py build/snapshots
+
       - name: Package
         run: |
           cd build

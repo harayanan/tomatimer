@@ -176,9 +176,10 @@ struct MiniTimerView: View {
         HStack(spacing: 6) {
             glyph
             Text(engine.state == .idle ? TimerEngine.format(engine.currentDuration) : engine.timeString)
-                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .font(Font(Self.digitFont as CTFont))
                 .monospacedDigit()
                 .foregroundStyle(engine.state == .running ? Color.primary : Color.secondary)
+                .capCentred(Self.digitFont)
         }
         .padding(.horizontal, 10)
         .frame(width: MiniTimerController.size.width, height: MiniTimerController.size.height)
@@ -187,6 +188,13 @@ struct MiniTimerView: View {
         .clipShape(Capsule())
         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
     }
+
+    /// SF Rounded, medium, monospaced digits.
+    private static let digitFont: NSFont = {
+        let base = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        guard let rounded = base.fontDescriptor.withDesign(.rounded) else { return base }
+        return NSFont(descriptor: rounded, size: 13) ?? base
+    }()
 
     private var glyph: some View {
         let img = MenuBarGlyph.image(state: engine.state, phase: engine.phase,
